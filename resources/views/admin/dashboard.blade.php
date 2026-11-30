@@ -388,13 +388,13 @@
                 }
             }
 
-            window.uploadStoreQrisApi = async function(input) {
+           window.uploadStoreQrisApi = async function(input) {
                 if (!input.files || !input.files[0]) return;
                 const formData = new FormData();
                 formData.append('qris_image', input.files[0]);
 
                 try {
-                    const res = await fetch('/api/admin/settings/qris', {
+                    const res = await fetch('/api/admin/qris/upload', {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: {
@@ -435,8 +435,8 @@
 
             window.resetStoreQrisApi = async function() {
                 try {
-                    const res = await fetch('/api/admin/settings/qris', {
-                        method: 'DELETE',
+                    const res = await fetch('/api/admin/qris/reset', {
+                        method: 'POST',
                         credentials: 'same-origin',
                         headers: {
                             'Accept': 'application/json',
