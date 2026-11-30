@@ -451,7 +451,7 @@
     </div>
 
     <script>
-        const TX_STORAGE_BASE = "{{ asset('storage') }}";
+        var TX_STORAGE_BASE = "{{ asset('storage') }}";
 
         function escTxHtml(str) {
             return String(str || '').replace(/[&<>"']/g, m => ({
@@ -996,6 +996,26 @@
             });
         }
 
+        function ensureHtml5QrcodeLoaded() {
+            if (typeof window.Html5Qrcode !== 'undefined') {
+                return Promise.resolve();
+            }
+            return new Promise((resolve, reject) => {
+                const existing = document.querySelector('script[data-html5-qrcode]');
+                if (existing) {
+                    existing.addEventListener('load', resolve, { once: true });
+                    existing.addEventListener('error', reject, { once: true });
+                    return;
+                }
+                const script = document.createElement('script');
+                script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+                script.setAttribute('data-html5-qrcode', '1');
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+
         async function toggleCameraPreview() {
             const box = document.getElementById('qr-camera-box');
             const label = document.getElementById('cam-btn-label');
@@ -1010,18 +1030,30 @@
                 return;
             }
 
-            if (typeof Html5Qrcode === 'undefined') {
-                notifyPopup('warning', 'Scanner Belum Siap', 'Library scanner kamera belum selesai dimuat.');
+            if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                notifyPopup('failed', 'Koneksi Tidak Aman (HTTPS)', 'Browser hanya mengizinkan akses kamera melalui HTTPS atau http://127.0.0.1 / localhost.');
                 return;
             }
 
             box.classList.remove('hidden');
-            label.innerText = 'Tutup Kamera Scan';
+            label.innerText = 'Memuat Kamera...';
 
             try {
+                await ensureHtml5QrcodeLoaded();
+
+                // Memicu pop-up izin kamera browser & mengambil daftar kamera aktif
+                const cameras = await Html5Qrcode.getCameras();
+                if (!cameras || cameras.length === 0) {
+                    throw new Error('Tidak ada perangkat kamera yang terdeteksi.');
+                }
+
+                const backCam = cameras.find(c => /back|rear|environment/i.test(c.label));
+                const chosenCameraId = backCam ? backCam.id : cameras[0].id;
+
+                label.innerText = 'Tutup Kamera Scan';
                 window.html5QrScanner = new Html5Qrcode('qr-reader-viewport');
                 await window.html5QrScanner.start(
-                    { facingMode: 'environment' },
+                    chosenCameraId,
                     { fps: 10, qrbox: { width: 220, height: 140 } },
                     (decodedText) => {
                         const match = String(decodedText).match(/RNTL-[A-Z0-9]+/i);
@@ -1033,7 +1065,13 @@
             } catch (err) {
                 box.classList.add('hidden');
                 label.innerText = 'Buka Kamera Scan';
-                notifyPopup('failed', 'Akses Kamera Ditolak', 'Kamera tidak tersedia atau izin kamera ditolak oleh browser.');
+                const errName = err?.name || '';
+                const detailMsg = errName === 'NotAllowedError'
+                    ? 'Izin kamera ditolak. Klik ikon gembok di address bar browser lalu ubah Camera menjadi Allow.'
+                    : (errName === 'NotReadableError'
+                        ? 'Kamera sedang digunakan oleh aplikasi lain.'
+                        : (err?.message || 'Kamera tidak tersedia atau gagal diakses.'));
+                notifyPopup('failed', 'Gagal Membuka Kamera', detailMsg);
             }
         }
 
