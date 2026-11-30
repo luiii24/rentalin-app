@@ -78,7 +78,7 @@
 
             <div class="text-center">
                 <a href="{{ route('vehicles.catalog') }}" data-public-spa class="bg-brand-pink hover:bg-brand-pinkHover text-white text-sm font-bold px-8 py-3.5 rounded-full shadow-sm transition inline-flex items-center gap-2">
-                    <i class="fa-solid fa-car-side"></i> Mulai Cari Kendaraan
+                 Mulai Cari Kendaraan Yuk!
                 </a>
             </div>
         </div>

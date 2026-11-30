@@ -1,33 +1,31 @@
 <?php
 
-use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\TransactionController;
-use App\Http\Controllers\Admin\VehicleController;
 use App\Http\Controllers\PublicController;
-
-use App\Models\Rental;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 
 /*
 |--------------------------------------------------------------------------
-| HALAMAN PUBLIK (TANPA LOGIN - DATABASE ASLI)
+| HALAMAN PUBLIK (VIEW-ONLY — DATA DIAMBIL DARI /api/...)
 |--------------------------------------------------------------------------
 */
-Route::get('/', [PublicController::class, 'home'])->name('home');
-Route::get('/cara-pesan', [PublicController::class, 'howToOrder'])->name('how-to-order');
-Route::get('/cari-kendaraan', [PublicController::class, 'catalog'])->name('vehicles.catalog');
+Route::view('/', 'welcome')->name('home');
+Route::view('/cara-pesan', 'how-to-order')->name('how-to-order');
+Route::view('/cari-kendaraan', 'catalog')->name('vehicles.catalog');
 
-Route::post('/booking', [PublicController::class, 'storeBooking'])->name('booking.store');
-Route::get('/nota/{code}', [PublicController::class, 'invoice'])->name('booking.invoice');
-Route::post('/nota/{code}/upload-proof', [PublicController::class, 'uploadPaymentProof'])->name('portal.payment.upload');
+Route::get('/nota/{code}', function (string $code) {
+    return view('admin.invoice', [
+        'code' => strtoupper(trim($code)),
+    ]);
+})->name('booking.invoice');
+
+// Fallback pencarian nota dari form navbar/footer publik
 Route::get('/cek-nota', [PublicController::class, 'checkBooking'])->name('booking.check');
 
 /*
 |--------------------------------------------------------------------------
-| AUTENTIKASI ADMIN (/login & /portal/login)
+| AUTENTIKASI SESSION ADMIN (STATEFUL SANCTUM)
 |--------------------------------------------------------------------------
 */
 Route::get('/login', function () {
@@ -37,18 +35,15 @@ Route::get('/login', function () {
     return view('auth.login');
 })->name('login');
 
-Route::get('/portal/login', function () {
-    return redirect()->route('login');
-});
+Route::get('/portal/login', fn () => redirect()->route('login'));
 
 Route::post('/login', function (Request $request) {
-    $credentials = $request->validate([
+    $credentials =$request->validate([
         'email'    => ['required', 'email'],
         'password' => ['required'],
     ]);
 
-    if (Auth::attempt($credentials, $request->boolean('remember'))) {
-        $request->session()->regenerate();
+    if (Auth::attempt($credentials, $request->boolean('remember'))) {$request->session()->regenerate();
         return redirect()->intended(route('admin.dashboard'));
     }
 
@@ -59,38 +54,35 @@ Route::post('/login', function (Request $request) {
 
 Route::post('/logout', function (Request $request) {
     Auth::logout();
-    $request->session()->invalidate();
-    $request->session()->regenerateToken();
+    $request->session()->invalidate();$request->session()->regenerateToken();
     return redirect()->route('login');
 })->name('logout');
 
 /*
 |--------------------------------------------------------------------------
-| PORTAL ADMIN (/portal/...)
+| PORTAL ADMIN (VIEW-ONLY — DATA DIAMBIL DARI /api/admin/...)
 |--------------------------------------------------------------------------
 */
 Route::prefix('portal')->name('admin.')->middleware('auth')->group(function () {
-    // Ringkasan Dashboard Utama & Upload QRIS Toko
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::post('/settings/qris', [DashboardController::class, 'uploadQris'])->name('qris.upload');
-    Route::post('/settings/qris/reset', [DashboardController::class, 'resetQris'])->name('qris.reset');
+    Route::view('/dashboard', 'admin.dashboard')->name('dashboard');
 
-    // Transaksi, Verifikasi QRIS Semi-Manual, Serah Terima & Pengembalian Unit
-    Route::get('/transactions', [TransactionController::class, 'index'])->name('transactions');
-    Route::get('/scan', [TransactionController::class, 'index'])->name('scan');
-    Route::post('/transactions/{code}/confirm-payment', [TransactionController::class, 'confirmPayment'])->name('transactions.confirm-payment');
-    Route::post('/transactions/{code}/confirm-pickup', [TransactionController::class, 'confirmPickup'])->name('transactions.confirm-pickup');
-    Route::post('/transactions/{code}/confirm-return', [TransactionController::class, 'confirmReturn'])->name('transactions.confirm-return');
+    Route::get('/transactions', function (Request $request) {
+        return view('admin.transactions', [
+            'selectedCode' => strtoupper(trim((string) $request->query('code', ''))),
+        ]);
+    })->name('transactions');
 
-    // Halaman Cetak / Detail Nota Admin
-    Route::get('/invoice/{code?}', [PublicController::class, 'invoice'])->name('invoice');
+    Route::get('/scan', function (Request $request) {
+        return view('admin.transactions', [
+            'selectedCode' => strtoupper(trim((string) $request->query('code', ''))),
+        ]);
+    })->name('scan');
 
-    // Kelola Armada & Kategori (Database Asli)
-    Route::get('/vehicles', [VehicleController::class, 'index'])->name('vehicles.index');
-    Route::post('/vehicles', [VehicleController::class, 'store'])->name('vehicles.store');
-    Route::delete('/vehicles/{id}', [VehicleController::class, 'destroy'])->name('vehicles.destroy');
+    Route::get('/invoice/{code?}', function (?string $code = null) {
+        return view('admin.invoice', [
+            'code' => strtoupper(trim((string) ($code ?: 'RNTL-DEMO01'))),
+        ]);
+    })->name('invoice');
 
-    Route::post('/categories', [VehicleController::class, 'storeCategory'])->name('categories.store');
-    Route::put('/categories/{category}', [VehicleController::class, 'updateCategory'])->name('categories.update');
-    Route::delete('/categories/{category}', [VehicleController::class, 'destroyCategory'])->name('categories.destroy');
+    Route::view('/vehicles', 'admin.vehicles')->name('vehicles.index');
 });

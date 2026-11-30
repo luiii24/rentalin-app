@@ -9,7 +9,7 @@
         $formCategoryOptions = [];
         $initialCategories = [];
 
-        foreach ($categories as $cat) {
+        foreach (($categories ?? []) as $cat) {
             $cId   = is_array($cat) ? ($cat['id'] ?? 0) : ($cat->id ?? 0);
             $cName = is_array($cat) ? ($cat['name'] ?? '') : ($cat->name ?? '');
             $cSlug = is_array($cat) ? ($cat['slug'] ?? '') : ($cat->slug ?? '');
@@ -26,7 +26,7 @@
 
         // Kelompokkan unit fisik berdasarkan nama model armada
         $groupedVehicles = [];
-        foreach ($vehicles as $v) {
+        foreach (($vehicles ?? []) as $v) {
             $vName      = is_array($v) ? ($v['name'] ?? '') : ($v->name ?? '');
             $groupKey   = strtolower(trim($vName));
 
@@ -219,7 +219,7 @@
                         </button>
 
                         <button type="button"
-                            onclick="confirmDeleteVehicle('{{ route('admin.vehicles.destroy', $group['id']) }}', {{ json_encode($group['name']) }})"
+                            onclick="confirmDeleteVehicle('/api/admin/vehicles/{{ $group['id'] }}', {{ json_encode($group['name']) }})"
                             title="Hapus Armada"
                             class="w-8 h-8 rounded-full bg-brand-canvas hover:bg-brand-pinkSoft text-gray-500 hover:text-brand-pink flex items-center justify-center transition cursor-pointer">
                             <i class="bi bi-trash-fill text-xs"></i>
@@ -230,7 +230,7 @@
         @endforeach
         <tr id="fleet-empty-row" data-empty-row="true" class="{{ count($groupedVehiclesList) === 0 ? '' : 'hidden' }}">
             <td colspan="7" class="py-10 text-center text-xs text-gray-400">
-                Tidak ada armada yang sesuai dengan kata kunci atau filter.
+                Memuat data armada...
             </td>
         </tr>
     </x-table>
@@ -249,9 +249,8 @@
                 </button>
             </div>
 
-            <form id="vehicleFormElement" action="{{ route('admin.vehicles.store') }}" method="POST" enctype="multipart/form-data"
+            <form id="vehicleFormElement" action="/api/admin/vehicles" method="POST" enctype="multipart/form-data"
                   onsubmit="submitVehicleFormAjax(event)" class="space-y-4">
-                @csrf
                 <input type="hidden" name="vehicle_id" id="veh-id">
                 <input type="hidden" name="original_name" id="veh-original-name">
                 <div id="veh-units-hidden-inputs"></div>
@@ -395,6 +394,106 @@
         window.openedCatFromVehicleModal = false;
         window.currentModalUnits = [];
 
+        function groupVehiclesByModel(rawVehicles) {
+            const grouped = {};
+            (rawVehicles || []).forEach(v => {
+                const vName = v.name || '';
+                const groupKey = vName.trim().toLowerCase();
+                const vId = v.id || 0;
+                const vPlate = v.license_plate || '-';
+                const rawStatus = v.status || 'tersedia';
+                const vStatus = rawStatus === 'habis' ? 'disewa' : rawStatus;
+
+                const specParts = String(v.spec || '').split(' | ');
+                const vSpec = v.clean_spec ?? specParts[0] ?? '';
+                const vColorYear = v.color_year ?? specParts[1] ?? '';
+
+                const vPrice = v.price_per_day || 0;
+                const vImages = Array.isArray(v.images)
+                    ? v.images
+                    : (Array.isArray(v.image_urls) ? v.image_urls : []);
+                const vCatId = v.category_id ?? v.category?.id ?? '';
+                const vCatName = v.category?.name ?? 'Umum';
+                const vCatSlug = v.category?.slug ?? 'all';
+
+                if (!grouped[groupKey]) {
+                    grouped[groupKey] = {
+                        id: vId,
+                        group_key: groupKey,
+                        name: vName,
+                        category_id: vCatId,
+                        category_name: vCatName,
+                        category_slug: vCatSlug,
+                        price_per_day: vPrice,
+                        spec: vSpec,
+                        images: vImages,
+                        units: [],
+                    };
+                }
+
+                if (Array.isArray(v.units) && v.units.length > 0) {
+                    grouped[groupKey].units = v.units;
+                } else {
+                    grouped[groupKey].units.push({
+                        unit_id: vId,
+                        license_plate: vPlate,
+                        color_year: vColorYear,
+                        status: vStatus,
+                    });
+                }
+            });
+            return Object.values(grouped);
+        }
+
+        async function loadVehiclesAndCategoriesFromApi() {
+            try {
+                const res = await fetch('/api/admin/vehicles', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                });
+                const json = await res.json();
+                if (!res.ok) return;
+
+                const payload = json.data ?? json;
+                if (Array.isArray(payload.categories)) {
+                    window.fleetCategories = payload.categories;
+                    renderCategoryListAndDropdowns();
+                }
+
+                const rawVehicles = payload.vehicles ?? [];
+                const groups = groupVehiclesByModel(rawVehicles);
+
+                const tbody = document.querySelector('#vehicles-table tbody');
+                const emptyRow = document.getElementById('fleet-empty-row');
+                if (tbody) {
+                    tbody.querySelectorAll('tr.vehicle-row').forEach(r => r.remove());
+
+                    if (emptyRow) {
+                        const td = emptyRow.querySelector('td');
+                        if (td) td.innerText = 'Tidak ada armada yang sesuai dengan kata kunci atau filter.';
+                    }
+
+                    groups.forEach(group => {
+                        const tr = buildVehicleTableRowElement(group, `/api/admin/vehicles/${group.id}`);
+                        if (emptyRow) {
+                            tbody.insertBefore(tr, emptyRow);
+                        } else {
+                            tbody.appendChild(tr);
+                        }
+                    });
+
+                    updateTotalFleetCounter();
+                }
+            } catch (err) {
+                const emptyRow = document.getElementById('fleet-empty-row');
+                if (emptyRow && document.querySelectorAll('#vehicles-table tbody tr.vehicle-row').length === 0) {
+                    emptyRow.classList.remove('hidden');
+                    const td = emptyRow.querySelector('td');
+                    if (td) td.innerText = 'Gagal memuat data armada dari server.';
+                }
+            }
+        }
+
         function renderCategoryListAndDropdowns(preferredVehCatId = null) {
             const listContainer = document.getElementById('category-items-list');
             if (listContainer) {
@@ -511,8 +610,9 @@
             if (!name) return;
 
             try {
-                const res = await fetch("{{ route('admin.categories.store') }}", {
+                const res = await fetch('/api/admin/categories', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json',
@@ -520,15 +620,17 @@
                     },
                     body: JSON.stringify({ name }),
                 });
-                const data = await res.json();
+                const json = await res.json();
                 if (!res.ok) {
-                    RentalinPopup.show({ type: 'failed', title: 'Gagal Menambah Kategori', message: data.message || 'Nama kategori sudah ada atau tidak valid.' });
+                    RentalinPopup.show({ type: 'failed', title: 'Gagal Menambah Kategori', message: json.message || 'Nama kategori sudah ada atau tidak valid.' });
                     return;
                 }
 
-                window.fleetCategories.push(data.category);
+                const payload = json.data ?? json;
+                const newCat = payload.category ?? payload;
+                window.fleetCategories.push(newCat);
                 input.value = '';
-                renderCategoryListAndDropdowns(data.category.id);
+                renderCategoryListAndDropdowns(newCat.id);
 
                 if (window.openedCatFromVehicleModal) {
                     closeCategoryModal();
@@ -537,7 +639,7 @@
                 RentalinPopup.show({
                     type: 'success',
                     title: 'Kategori Ditambahkan',
-                    message: `Kategori "${data.category.name}" berhasil disimpan ke database.`,
+                    message: `Kategori "${newCat.name}" berhasil disimpan ke database.`,
                 });
             } catch (err) {
                 RentalinPopup.show({ type: 'failed', title: 'Kesalahan Jaringan', message: 'Tidak dapat terhubung ke server.' });
@@ -567,8 +669,9 @@
             if (!newName) return;
 
             try {
-                const res = await fetch(`/portal/categories/${id}`, {
+                const res = await fetch(`/api/admin/categories/${id}`, {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json',
@@ -576,27 +679,29 @@
                     },
                     body: JSON.stringify({ name: newName }),
                 });
-                const data = await res.json();
+                const json = await res.json();
                 if (!res.ok) {
-                    RentalinPopup.show({ type: 'failed', title: 'Gagal Memperbarui', message: data.message || 'Gagal memperbarui kategori.' });
+                    RentalinPopup.show({ type: 'failed', title: 'Gagal Memperbarui', message: json.message || 'Gagal memperbarui kategori.' });
                     return;
                 }
 
+                const payload = json.data ?? json;
+                const updatedCat = payload.category ?? payload;
                 const target = window.fleetCategories.find(c => Number(c.id) === Number(id));
                 if (target) {
-                    target.name = data.category.name;
-                    target.slug = data.category.slug;
+                    target.name = updatedCat.name;
+                    target.slug = updatedCat.slug;
 
                     document.querySelectorAll(`#vehicles-table tr.vehicle-row[data-category-id="${id}"]`).forEach(row => {
-                        row.dataset.category = data.category.slug;
+                        row.dataset.category = updatedCat.slug;
                         const badgeSpan = row.querySelector('.vehicle-cat-cell span');
-                        if (badgeSpan) badgeSpan.innerText = data.category.name;
+                        if (badgeSpan) badgeSpan.innerText = updatedCat.name;
                     });
                 }
 
                 window.editingCatId = null;
                 renderCategoryListAndDropdowns();
-                RentalinPopup.show({ type: 'success', title: 'Kategori Diperbarui', message: `Nama kategori diubah menjadi "${data.category.name}".` });
+                RentalinPopup.show({ type: 'success', title: 'Kategori Diperbarui', message: `Nama kategori diubah menjadi "${updatedCat.name}".` });
             } catch (err) {
                 RentalinPopup.show({ type: 'failed', title: 'Kesalahan Jaringan', message: 'Tidak dapat terhubung ke server.' });
             }
@@ -614,8 +719,9 @@
                 cancelText: 'Tidak',
                 onConfirm: async () => {
                     try {
-                        const res = await fetch(`/portal/categories/${id}`, {
+                        const res = await fetch(`/api/admin/categories/${id}`, {
                             method: 'DELETE',
+                            credentials: 'same-origin',
                             headers: {
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': CSRF_TOKEN,
@@ -654,7 +760,6 @@
             const container = document.getElementById('vehicle-units-list');
             if (!container) return;
 
-            // Hanya Tersedia & Maintenance (Disewa otomatis dari transaksi)
             const statusLabels = {
                 tersedia: 'Tersedia',
                 maintenance: 'Maintenance',
@@ -900,49 +1005,56 @@
             submitBtn.innerText = 'Menyimpan...';
 
             try {
-                const res = await fetch(form.action, {
+                const res = await fetch('/api/admin/vehicles', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': CSRF_TOKEN,
                     },
                     body: formData,
                 });
-                const data = await res.json();
+                const json = await res.json();
 
                 if (!res.ok) {
-                    const firstErr = data.errors ? Object.values(data.errors)[0]?.[0] : null;
+                    const firstErr = json.errors ? Object.values(json.errors)[0]?.[0] : null;
                     RentalinPopup.show({
                         type: 'failed',
                         title: 'Gagal Menyimpan Armada',
-                        message: firstErr || data.message || 'Periksa kembali isian form armada.',
+                        message: firstErr || json.message || 'Periksa kembali isian form armada.',
                     });
                     return;
                 }
 
-                // Update / sisipkan baris tabel secara langsung tanpa reload halaman
-                const tbody = document.querySelector('#vehicles-table tbody');
-                const emptyRow = document.getElementById('fleet-empty-row');
-                const newRow = buildVehicleTableRowElement(data.group, data.destroy_url);
+                const payload = json.data ?? json;
+                if (payload.group) {
+                    const tbody = document.querySelector('#vehicles-table tbody');
+                    const emptyRow = document.getElementById('fleet-empty-row');
+                    const destroyUrl = payload.destroy_url || `/api/admin/vehicles/${payload.group.id}`;
+                    const newRow = buildVehicleTableRowElement(payload.group, destroyUrl);
 
-                const oldRow = tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(data.old_group_key)}"]`)
-                    || tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(data.group.group_key)}"]`);
+                    const oldKey = payload.old_group_key || payload.group.group_key;
+                    const oldRow = tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(oldKey)}"]`)
+                        || tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(payload.group.group_key)}"]`);
 
-                if (oldRow) {
-                    oldRow.replaceWith(newRow);
-                } else if (emptyRow) {
-                    tbody.insertBefore(newRow, emptyRow);
-                } else if (tbody) {
-                    tbody.appendChild(newRow);
+                    if (oldRow) {
+                        oldRow.replaceWith(newRow);
+                    } else if (emptyRow) {
+                        tbody.insertBefore(newRow, emptyRow);
+                    } else if (tbody) {
+                        tbody.appendChild(newRow);
+                    }
+                    updateTotalFleetCounter();
+                } else {
+                    await loadVehiclesAndCategoriesFromApi();
                 }
 
-                updateTotalFleetCounter();
                 RentalinUI.closeModal('vehicleFormModal');
 
                 RentalinPopup.show({
                     type: 'success',
                     title: 'Armada Tersimpan',
-                    message: data.message || 'Data armada dan daftar unit berhasil disimpan.',
+                    message: json.message || 'Data armada dan daftar unit berhasil disimpan.',
                     duration: 4000,
                 });
             } catch (err) {
@@ -968,23 +1080,26 @@
                     try {
                         const res = await fetch(destroyUrl, {
                             method: 'DELETE',
+                            credentials: 'same-origin',
                             headers: {
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': CSRF_TOKEN,
                             },
                         });
-                        const data = await res.json();
+                        const json = await res.json();
 
                         if (!res.ok) {
                             RentalinPopup.show({
                                 type: 'failed',
                                 title: 'Gagal Menghapus',
-                                message: data.message || 'Armada tidak dapat dihapus.',
+                                message: json.message || 'Armada tidak dapat dihapus.',
                             });
                             return;
                         }
 
-                        const targetRow = document.querySelector(`#vehicles-table tbody tr.vehicle-row[data-group-key="${CSS.escape(data.group_key)}"]`);
+                        const payload = json.data ?? json;
+                        const delKey = payload.group_key || String(vehicleName || '').trim().toLowerCase();
+                        const targetRow = document.querySelector(`#vehicles-table tbody tr.vehicle-row[data-group-key="${CSS.escape(delKey)}"]`);
                         if (targetRow) {
                             targetRow.remove();
                         }
@@ -993,7 +1108,7 @@
                         RentalinPopup.show({
                             type: 'success',
                             title: 'Armada Dihapus',
-                            message: data.message || `Armada "${vehicleName}" berhasil dihapus.`,
+                            message: json.message || `Armada "${vehicleName}" berhasil dihapus.`,
                             duration: 4000,
                         });
                     } catch (err) {
@@ -1090,5 +1205,6 @@
         }
 
         renderCategoryListAndDropdowns();
+        loadVehiclesAndCategoriesFromApi();
     </script>
 @endsection

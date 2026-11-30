@@ -3,26 +3,13 @@
 @section('title', 'Cari & Pilih Armada - Rentalin')
 
 @section('content')
-    @php
-        $categoryOptions = ['all' => 'Semua Kategori'];
-        foreach ($categories as $cat) {
-            $categoryOptions[$cat->slug] = $cat->name;
-        }
-    @endphp
-
     <div class="relative overflow-x-clip">
         <!-- ================= LAYER BACKGROUND DEKORATIF ================= -->
-        <!-- Sapuan Gradasi Halus di Area Header & Search Bar -->
         <div class="absolute inset-x-0 top-0 h-[26rem] pointer-events-none bg-gradient-to-b from-white/90 via-brand-yellowSoft/35 to-transparent dark:from-[#1B1D22]/75 dark:via-brand-yellow/5 dark:to-transparent"></div>
-
-        <!-- Pola Titik Halus dengan Efek Memudar (Radial Mask) -->
         <div class="absolute inset-x-0 top-0 h-[32rem] pointer-events-none opacity-75 dark:opacity-35 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#2e323d_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_85%_70%_at_50%_15%,#000_65%,transparent_100%)]"></div>
-
-        <!-- Pendaran Cahaya Lembut (Tanpa Lingkaran Solid) -->
         <div class="absolute -top-24 -left-24 w-80 h-80 sm:w-[26rem] sm:h-[26rem] rounded-full bg-brand-yellow/20 dark:bg-brand-yellow/10 blur-3xl pointer-events-none"></div>
         <div class="absolute top-16 -right-24 w-80 h-80 sm:w-[26rem] sm:h-[26rem] rounded-full bg-brand-pink/15 dark:bg-brand-pink/10 blur-3xl pointer-events-none"></div>
 
-        <!-- Aksen Garis Lintasan Tipis di Belakang Search Bar -->
         <svg class="absolute inset-x-0 top-12 w-full h-56 pointer-events-none text-brand-ink/[0.04] dark:text-white/[0.03]" viewBox="0 0 1440 220" fill="none" preserveAspectRatio="none">
             <path d="M-40 165C260 65 520 215 820 120C1080 38 1280 95 1480 45" stroke="currentColor" stroke-width="2" stroke-dasharray="8 8"/>
             <path d="M-40 190C280 95 540 235 840 145C1100 65 1300 120 1480 75" stroke="currentColor" stroke-width="1.5"/>
@@ -37,7 +24,6 @@
 
             <!-- SINGLE PILL SEARCH BAR + CUSTOM POPOVER FILTER -->
             <div class="relative max-w-2xl mx-auto mb-10 sm:mb-12">
-                <!-- Kapsul Search Bar Utama -->
                 <div class="flex items-center bg-brand-canvas border border-gray-200/80 focus-within:border-brand-pink rounded-full p-1.5 shadow-xs transition">
                     <div class="w-10 h-10 rounded-full bg-white text-brand-pink flex items-center justify-center flex-shrink-0 shadow-2xs">
                         <i class="bi bi-search text-sm"></i>
@@ -74,7 +60,6 @@
                     </div>
 
                     <div class="space-y-4">
-                        <!-- Komponen Date Picker Paten -->
                         <x-datepicker
                             name="date"
                             id="filter-date"
@@ -84,17 +69,15 @@
                             onchange="applyVehicleFilters"
                         />
 
-                        <!-- Komponen Dropdown Paten: Kategori -->
                         <x-select
                             name="category"
                             id="filter-category"
                             label="Kategori"
-                            :options="$categoryOptions"
+                            :options="['all' => 'Semua Kategori']"
                             :selected="request('category', 'all')"
                             onchange="applyVehicleFilters"
                         />
 
-                        <!-- Komponen Dropdown Paten: Ketersediaan -->
                         <x-select
                             name="status"
                             id="filter-status"
@@ -104,7 +87,6 @@
                             onchange="applyVehicleFilters"
                         />
 
-                        <!-- Komponen Dropdown Paten: Urutkan Tarif -->
                         <x-select
                             name="sort"
                             id="filter-sort"
@@ -126,89 +108,16 @@
 
                 <!-- Baris Info Kecil di Bawah Search Bar -->
                 <div class="flex items-center justify-between px-4 mt-2.5 text-[11px] text-gray-400">
-                    <span>Menampilkan <strong id="visible-count" class="text-brand-ink">{{ count($vehicles) }}</strong> armada untuk <strong id="info-selected-date" class="text-brand-ink"></strong></span>
+                    <span>Menampilkan <strong id="visible-count" class="text-brand-ink">0</strong> armada untuk <strong id="info-selected-date" class="text-brand-ink"></strong></span>
                     <span id="active-filter-summary" class="text-brand-pink font-semibold"></span>
                 </div>
             </div>
 
-            <!-- GRID KENDARAAN -->
+            <!-- GRID KENDARAAN (DIISI OLEH REST API) -->
             <div id="vehicle-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7">
-                @forelse($vehicles as $index => $vehicle)
-                    @php
-                        $images = is_array($vehicle->images) && count($vehicle->images) > 0
-                            ? array_map(fn($img) => str_starts_with($img, 'http') ? $img : asset('storage/' . $img), $vehicle->images)
-                            : ['https://placehold.co/600x450/f3f4f6/9ca3af?text=No+Image'];
-                        $coverImage = $images[0];
-                        $isAvailable = $vehicle->status === 'tersedia' && $vehicle->available_stock > 0;
-                        $searchHaystack = strtolower($vehicle->name . ' ' . $vehicle->spec . ' ' . ($vehicle->category->name ?? ''));
-                    @endphp
-
-                    <div class="vehicle-card group flex flex-col bg-white rounded-3xl border border-gray-100/80 p-3.5 shadow-2xs hover:shadow-md transition duration-300"
-                         data-order="{{ $index }}"
-                         data-price="{{ $vehicle->price_per_day }}"
-                         data-search="{{ $searchHaystack }}"
-                         data-category="{{ $vehicle->category->slug ?? 'all' }}"
-                         data-status="{{ $isAvailable ? 'tersedia' : 'tidak' }}">
-                        
-                        <div onclick='openGalleryModal(@json($vehicle->name), @json($vehicle->spec), @json($images))'
-                             class="relative overflow-hidden rounded-2xl bg-brand-canvas aspect-[4/3] mb-4 cursor-pointer">
-                            <img src="{{ $coverImage }}" alt="{{ $vehicle->name }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 {{ !$isAvailable ? 'grayscale opacity-75' : '' }}">
-                            
-                            <div class="absolute top-2.5 left-2.5 flex gap-1.5">
-                                @if($vehicle->status === 'maintenance')
-                                    <span class="bg-amber-500 text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-xs">
-                                        Maintenance
-                                    </span>
-                                @elseif($isAvailable)
-                                    <span class="bg-brand-yellow text-[#1E1E1E] text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full shadow-xs">
-                                        Sisa {{ $vehicle->available_stock }} Unit
-                                    </span>
-                                @else
-                                    <span class="bg-gray-800 text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-xs">
-                                        Stok Habis
-                                    </span>
-                                @endif
-                            </div>
-
-                            <span class="absolute bottom-2.5 right-2.5 bg-white/95 backdrop-blur-xs text-brand-ink text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
-                                <i class="bi bi-images text-brand-pink"></i> {{ count($images) }} Foto
-                            </span>
-                        </div>
-
-                        <div class="px-1 flex-1 flex flex-col">
-                            <div class="flex items-center justify-between gap-2 mb-1">
-                                <h3 class="text-base font-bold text-brand-ink truncate">{{ $vehicle->name }}</h3>
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-brand-canvas px-2.5 py-0.5 rounded-full flex-shrink-0">
-                                    {{ $vehicle->category->name ?? 'Unit' }}
-                                </span>
-                            </div>
-                            <p class="text-gray-500 text-xs mb-4">{{ $vehicle->spec }}</p>
-
-                            <div class="flex items-center justify-between mt-auto pt-3 border-t border-gray-100">
-                                <div class="font-extrabold text-brand-ink text-sm">
-                                    Rp {{ number_format($vehicle->price_per_day, 0, ',', '.') }}
-                                    <span class="text-xs font-normal text-gray-400">/hari</span>
-                                </div>
-
-                                @if($isAvailable)
-                                    <button type="button"
-                                        onclick="openBookingModal({{ $vehicle->id }}, '{{ addslashes($vehicle->name) }}', '{{ addslashes($vehicle->spec) }}', {{ $vehicle->price_per_day }})"
-                                        class="bg-brand-pink hover:bg-brand-pinkHover text-white px-4 py-2 rounded-full text-xs font-bold transition shadow-xs">
-                                        Sewa
-                                    </button>
-                                @else
-                                    <button type="button" disabled class="bg-gray-100 dark:bg-gray-800 text-gray-400 px-4 py-2 rounded-full text-xs font-semibold cursor-not-allowed">
-                                        Habis
-                                    </button>
-                                @endif
-                            </div>
-                        </div>
-                    </div>
-                @empty
-                    <div class="col-span-full text-center py-12 bg-brand-canvas rounded-3xl">
-                        <p class="text-gray-500 text-sm">Belum ada data kendaraan tersedia.</p>
-                    </div>
-                @endforelse
+                <div id="catalog-loading-state" class="col-span-full text-center py-14 bg-brand-canvas rounded-3xl">
+                    <p class="text-gray-500 text-xs font-bold">Memuat daftar armada dari API...</p>
+                </div>
 
                 <div id="empty-filter-state" class="hidden col-span-full text-center py-14 bg-brand-canvas rounded-3xl px-4">
                     <div class="w-12 h-12 rounded-full bg-brand-pink/15 text-brand-pink inline-flex items-center justify-center text-xl mb-3">
@@ -245,7 +154,7 @@
         </div>
     </div>
 
-    <!-- MODAL FORM PEMESANAN (JUGA MENGGUNAKAN KOMPONEN DATEPICKER & SELECT PATEN) -->
+    <!-- MODAL FORM PEMESANAN (POST KE /api/bookings) -->
     <div id="bookingModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100">
             <div class="p-5 sm:p-6 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white z-10">
@@ -255,9 +164,10 @@
                 </button>
             </div>
             
-            <form action="{{ route('booking.store') }}" method="POST" class="p-5 sm:p-6">
-                @csrf
+            <form id="apiBookingForm" onsubmit="submitBookingApi(event)" class="p-5 sm:p-6">
                 <input type="hidden" name="vehicle_id" id="b-vehicleId">
+
+                <div id="booking-api-error" class="hidden mb-4 p-3.5 rounded-2xl bg-brand-pinkSoft text-brand-pink text-xs font-bold"></div>
 
                 <div class="bg-brand-yellowSoft border border-brand-yellow/50 p-4 rounded-2xl mb-5 flex items-center justify-between gap-2">
                     <div>
@@ -315,7 +225,7 @@
                     </span>
                 </label>
 
-                <button type="submit" class="w-full bg-brand-pink hover:bg-brand-pinkHover text-white rounded-full py-3.5 text-sm font-bold shadow-sm transition">
+                <button type="submit" id="btn-submit-booking" class="w-full bg-brand-pink hover:bg-brand-pinkHover text-white rounded-full py-3.5 text-sm font-bold shadow-sm transition cursor-pointer">
                     Buat Nota Digital & QRIS
                 </button>
             </form>
@@ -324,6 +234,61 @@
 
     <script>
         var catalogTodayStr = "{{ date('Y-m-d') }}";
+        var catalogVehiclesCache = [];
+        var catalogValidCategorySlugs = new Set(['all']);
+
+        function escapeCatalogHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function readRawControl(id, name) {
+            const el = document.getElementById(id);
+            const candidates = [
+                el?.value,
+                el?.dataset?.value,
+                el?.querySelector(`input[name="${name}"], select[name="${name}"]`)?.value,
+                el?.closest('.custom-select-group, .custom-datepicker-group')?.querySelector(`input[name="${name}"], select[name="${name}"]`)?.value,
+                document.querySelector(`input[name="${name}"], select[name="${name}"]`)?.value
+            ];
+            for (const c of candidates) {
+                if (typeof c === 'string' && c.trim() !== '' && c !== 'undefined' && c !== 'null') {
+                    return c.trim();
+                }
+            }
+            return '';
+        }
+
+        function writeRawControl(id, name, val) {
+            const el = document.getElementById(id);
+            if (el && 'value' in el) el.value = val;
+            if (el) el.dataset.value = val;
+
+            const groupInput = el?.closest('.custom-select-group, .custom-datepicker-group')?.querySelector(`input[name="${name}"], select[name="${name}"]`);
+            if (groupInput) groupInput.value = val;
+
+            const namedInput = document.querySelector(`#filter-popover input[name="${name}"], #filter-popover select[name="${name}"]`);
+            if (namedInput) namedInput.value = val;
+        }
+
+        function getValidatedFilterState() {
+            const rawDate = readRawControl('filter-date', 'date');
+            const pickedDate = (/^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate >= catalogTodayStr)
+                ? rawDate
+                : catalogTodayStr;
+
+            const rawCat = readRawControl('filter-category', 'category');
+            const cat = catalogValidCategorySlugs.has(rawCat) ? rawCat : 'all';
+
+            const rawStatus = readRawControl('filter-status', 'status');
+            const status = ['all', 'tersedia', 'tidak'].includes(rawStatus) ? rawStatus : 'all';
+
+            const rawSort = readRawControl('filter-sort', 'sort');
+            const sort = ['default', 'price_asc', 'price_desc'].includes(rawSort) ? rawSort : 'default';
+
+            return { pickedDate, cat, status, sort };
+        }
 
         function toggleFilterPopover(e) {
             if (e) e.stopPropagation();
@@ -344,8 +309,8 @@
         function closeFilterPopover() {
             const popover = document.getElementById('filter-popover');
             if (!popover || popover.classList.contains('hidden')) return;
-            RentalinUI.closeAllDropdowns();
-            RentalinUI.closeAllDatePickers();
+            window.RentalinUI?.closeAllDropdowns();
+            window.RentalinUI?.closeAllDatePickers();
             popover.classList.remove('scale-100', 'opacity-100');
             popover.classList.add('scale-95', 'opacity-0');
             setTimeout(() => popover.classList.add('hidden'), 180);
@@ -357,21 +322,168 @@
             }
         });
 
+        function populateCategoryDropdownFromApi(categories) {
+            const catEl = document.getElementById('filter-category');
+            const list = Array.isArray(categories) ? categories : [];
+            catalogValidCategorySlugs = new Set(['all', ...list.map(c => String(c.slug))]);
+
+            if (!catEl) return;
+
+            const urlCat = new URLSearchParams(window.location.search).get('category') || '';
+            const currentVal = catalogValidCategorySlugs.has(urlCat) ? urlCat : 'all';
+            const options = [{ slug: 'all', name: 'Semua Kategori' }, ...list];
+
+            if (catEl.tagName === 'SELECT') {
+                catEl.innerHTML = options.map(cat =>
+                    `<option value="${escapeCatalogHtml(cat.slug)}">${escapeCatalogHtml(cat.name)}</option>`
+                ).join('');
+                catEl.value = currentVal;
+                return;
+            }
+
+            const catGroup = catEl.closest('.custom-select-group') || catEl;
+            const catMenu = catGroup.querySelector('.custom-select-menu');
+            if (catMenu) {
+                catMenu.innerHTML = options.map(cat => `
+                    <button type="button"
+                        data-value="${escapeCatalogHtml(cat.slug)}"
+                        data-label="${escapeCatalogHtml(cat.name)}"
+                        onclick="RentalinUI.selectOption(this, this.dataset.value, this.dataset.label)"
+                        class="custom-option w-full px-4 py-2.5 text-left text-xs font-semibold text-brand-ink hover:bg-brand-pinkSoft/60 hover:text-brand-pink flex items-center justify-between transition cursor-pointer">
+                        <span>${escapeCatalogHtml(cat.name)}</span>
+                        <i class="bi bi-check2 text-sm text-brand-pink hidden"></i>
+                    </button>
+                `).join('');
+            }
+
+            window.RentalinUI?.setSelectValue('filter-category', currentVal);
+            writeRawControl('filter-category', 'category', currentVal);
+        }
+
+        function renderCatalogCardsFromApi(vehicles) {
+            const grid = document.getElementById('vehicle-grid');
+            const loadingState = document.getElementById('catalog-loading-state');
+            const emptyState = document.getElementById('empty-filter-state');
+
+            if (loadingState) loadingState.remove();
+            grid.querySelectorAll('.vehicle-card').forEach(el => el.remove());
+
+            vehicles.forEach((v, index) => {
+                const images = Array.isArray(v.image_urls) && v.image_urls.length > 0
+                    ? v.image_urls
+                    : ['https://placehold.co/600x450/f3f4f6/9ca3af?text=No+Image'];
+                const coverImage = images[0];
+                const isAvailable = v.status === 'tersedia' && Number(v.available_stock) > 0;
+                const catName = v.category?.name || 'Unit';
+                const catSlug = v.category?.slug || 'all';
+                const specText = v.clean_spec || v.spec || '';
+                const searchHaystack = `${v.name} ${specText} ${catName}`.toLowerCase();
+
+                let badgeHtml = '';
+                if (v.status === 'maintenance') {
+                    badgeHtml = `<span class="bg-amber-500 text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-xs">Maintenance</span>`;
+                } else if (isAvailable) {
+                    badgeHtml = `<span class="bg-brand-yellow text-[#1E1E1E] text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full shadow-xs">Sisa ${v.available_stock} Unit</span>`;
+                } else {
+                    badgeHtml = `<span class="bg-gray-800 text-white text-[10px] font-bold uppercase px-2.5 py-1 rounded-full shadow-xs">Stok Habis</span>`;
+                }
+
+                const actionBtnHtml = isAvailable
+                    ? `<button type="button" onclick="openBookingModalByIndex(${index})" class="bg-brand-pink hover:bg-brand-pinkHover text-white px-4 py-2 rounded-full text-xs font-bold transition shadow-xs cursor-pointer">Sewa</button>`
+                    : `<button type="button" disabled class="bg-gray-100 dark:bg-gray-800 text-gray-400 px-4 py-2 rounded-full text-xs font-semibold cursor-not-allowed">Habis</button>`;
+
+                const card = document.createElement('div');
+                card.className = 'vehicle-card group flex flex-col bg-white rounded-3xl border border-gray-100/80 p-3.5 shadow-2xs hover:shadow-md transition duration-300';
+                card.dataset.order = index;
+                card.dataset.price = v.price_per_day;
+                card.dataset.search = searchHaystack;
+                card.dataset.category = catSlug;
+                card.dataset.status = isAvailable ? 'tersedia' : 'tidak';
+
+                card.innerHTML = `
+                    <div onclick="openGalleryModalByIndex(${index})"
+                         class="relative overflow-hidden rounded-2xl bg-brand-canvas aspect-[4/3] mb-4 cursor-pointer">
+                        <img src="${escapeCatalogHtml(coverImage)}" alt="${escapeCatalogHtml(v.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500 ${!isAvailable ? 'grayscale opacity-75' : ''}">
+                        <div class="absolute top-2.5 left-2.5 flex gap-1.5">${badgeHtml}</div>
+                        <span class="absolute bottom-2.5 right-2.5 bg-white/95 backdrop-blur-xs text-brand-ink text-[10px] font-bold px-2.5 py-1 rounded-full shadow-xs flex items-center gap-1">
+                            <i class="bi bi-images text-brand-pink"></i> ${images.length} Foto
+                        </span>
+                    </div>
+
+                    <div class="px-1 flex-1 flex flex-col">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <h3 class="text-base font-bold text-brand-ink truncate">${escapeCatalogHtml(v.name)}</h3>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-brand-canvas px-2.5 py-0.5 rounded-full flex-shrink-0">
+                                ${escapeCatalogHtml(catName)}
+                            </span>
+                        </div>
+                        <p class="text-gray-500 text-xs mb-4">${escapeCatalogHtml(specText)}</p>
+
+                        <div class="flex items-center justify-between mt-auto pt-3 border-t border-gray-100">
+                            <div class="font-extrabold text-brand-ink text-sm">
+                                Rp ${Number(v.price_per_day || 0).toLocaleString('id-ID')}
+                                <span class="text-xs font-normal text-gray-400">/hari</span>
+                            </div>
+                            ${actionBtnHtml}
+                        </div>
+                    </div>
+                `;
+
+                grid.insertBefore(card, emptyState);
+            });
+        }
+
+        async function loadCatalogFromApi() {
+            try {
+                const res = await fetch('/api/vehicles', {
+                    headers: { 'Accept': 'application/json' },
+                });
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    throw new Error(json.message || 'Gagal memuat armada');
+                }
+
+                catalogVehiclesCache = Array.isArray(json.data?.vehicles) ? json.data.vehicles : [];
+                populateCategoryDropdownFromApi(json.data?.categories || []);
+
+                const params = new URLSearchParams(window.location.search);
+                const initDate = (params.get('date') && params.get('date') >= catalogTodayStr) ? params.get('date') : catalogTodayStr;
+                const initCat = catalogValidCategorySlugs.has(params.get('category')) ? params.get('category') : 'all';
+                const initStatus = ['all', 'tersedia'].includes(params.get('status')) ? params.get('status') : 'all';
+                const initSort = ['default', 'price_asc', 'price_desc'].includes(params.get('sort')) ? params.get('sort') : 'default';
+
+                window.RentalinUI?.setDateValue('filter-date', initDate);
+                window.RentalinUI?.setSelectValue('filter-category', initCat);
+                window.RentalinUI?.setSelectValue('filter-status', initStatus);
+                window.RentalinUI?.setSelectValue('filter-sort', initSort);
+
+                writeRawControl('filter-date', 'date', initDate);
+                writeRawControl('filter-category', 'category', initCat);
+                writeRawControl('filter-status', 'status', initStatus);
+                writeRawControl('filter-sort', 'sort', initSort);
+
+                renderCatalogCardsFromApi(catalogVehiclesCache);
+                applyVehicleFilters();
+            } catch (err) {
+                const loadingState = document.getElementById('catalog-loading-state');
+                if (loadingState) {
+                    loadingState.innerHTML = `<p class="text-brand-pink text-xs font-bold">Gagal memuat data armada dari API. Silakan muat ulang halaman.</p>`;
+                }
+            }
+        }
+
         function applyVehicleFilters() {
             const queryInput = document.getElementById('filter-query');
-            const query = queryInput.value.trim().toLowerCase();
-            const pickedDate = document.getElementById('filter-date').value;
-            const cat = document.getElementById('filter-category').value;
-            const status = document.getElementById('filter-status').value;
-            const sort = document.getElementById('filter-sort').value;
+            const query = (queryInput?.value || '').trim().toLowerCase();
+            const { pickedDate, cat, status, sort } = getValidatedFilterState();
 
-            document.getElementById('clear-query-btn').classList.toggle('hidden', query === '');
+            document.getElementById('clear-query-btn')?.classList.toggle('hidden', query === '');
 
-            // Update info tanggal di bawah search bar
             const d = new Date(pickedDate + 'T00:00:00');
+            const monthShort = window.RentalinUI?.monthShort || ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
             if (!isNaN(d)) {
                 document.getElementById('info-selected-date').innerText =
-                    `${d.getDate()} ${RentalinUI.monthShort[d.getMonth()]} ${d.getFullYear()}`;
+                    `${d.getDate()} ${monthShort[d.getMonth()]} ${d.getFullYear()}`;
             }
 
             let activeFilterCount = 0;
@@ -381,11 +493,15 @@
             if (sort !== 'default') activeFilterCount++;
 
             const badge = document.getElementById('active-filter-badge');
-            badge.innerText = activeFilterCount;
-            badge.classList.toggle('hidden', activeFilterCount === 0);
+            if (badge) {
+                badge.innerText = activeFilterCount;
+                badge.classList.toggle('hidden', activeFilterCount === 0);
+            }
 
             const summaryEl = document.getElementById('active-filter-summary');
-            summaryEl.innerText = activeFilterCount > 0 ? `${activeFilterCount} filter aktif` : '';
+            if (summaryEl) {
+                summaryEl.innerText = activeFilterCount > 0 ? `${activeFilterCount} filter aktif` : '';
+            }
 
             const grid = document.getElementById('vehicle-grid');
             const cards = Array.from(document.querySelectorAll('.vehicle-card'));
@@ -409,10 +525,13 @@
             });
 
             const emptyState = document.getElementById('empty-filter-state');
-            grid.appendChild(emptyState);
-            emptyState.classList.toggle('hidden', visibleCount > 0);
+            if (emptyState) {
+                grid.appendChild(emptyState);
+                emptyState.classList.toggle('hidden', visibleCount > 0);
+            }
 
-            document.getElementById('visible-count').innerText = visibleCount;
+            const countEl = document.getElementById('visible-count');
+            if (countEl) countEl.innerText = visibleCount;
 
             const url = new URL(window.location);
             query ? url.searchParams.set('q', queryInput.value.trim()) : url.searchParams.delete('q');
@@ -430,29 +549,39 @@
 
         function resetAllFilters() {
             document.getElementById('filter-query').value = '';
-            RentalinUI.setDateValue('filter-date', catalogTodayStr);
-            RentalinUI.setSelectValue('filter-category', 'all');
-            RentalinUI.setSelectValue('filter-status', 'all');
-            RentalinUI.setSelectValue('filter-sort', 'default');
+            window.RentalinUI?.setDateValue('filter-date', catalogTodayStr);
+            window.RentalinUI?.setSelectValue('filter-category', 'all');
+            window.RentalinUI?.setSelectValue('filter-status', 'all');
+            window.RentalinUI?.setSelectValue('filter-sort', 'default');
+
+            writeRawControl('filter-date', 'date', catalogTodayStr);
+            writeRawControl('filter-category', 'category', 'all');
+            writeRawControl('filter-status', 'status', 'all');
+            writeRawControl('filter-sort', 'sort', 'default');
+
             applyVehicleFilters();
         }
 
-        applyVehicleFilters();
+        function openGalleryModalByIndex(idx) {
+            const v = catalogVehiclesCache[idx];
+            if (!v) return;
+            const images = Array.isArray(v.image_urls) && v.image_urls.length > 0
+                ? v.image_urls
+                : ['https://placehold.co/600x450/f3f4f6/9ca3af?text=No+Image'];
 
-        function openGalleryModal(name, spec, images) {
-            document.getElementById('gal-title').innerText = name;
-            document.getElementById('gal-spec').innerText = spec;
+            document.getElementById('gal-title').innerText = v.name;
+            document.getElementById('gal-spec').innerText = v.clean_spec || v.spec || '';
             const mainImg = document.getElementById('gal-main-img');
             const thumbs = document.getElementById('gal-thumbs');
 
             mainImg.src = images[0];
             thumbs.innerHTML = '';
 
-            images.forEach((src, idx) => {
+            images.forEach((src, i) => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = `w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 ${idx === 0 ? 'border-brand-pink' : 'border-transparent opacity-70 hover:opacity-100'}`;
-                btn.innerHTML = `<img src="${src}" class="w-full h-full object-cover">`;
+                btn.className = `w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 ${i === 0 ? 'border-brand-pink' : 'border-transparent opacity-70 hover:opacity-100'}`;
+                btn.innerHTML = `<img src="${escapeCatalogHtml(src)}" class="w-full h-full object-cover">`;
                 btn.onclick = () => {
                     mainImg.src = src;
                     thumbs.querySelectorAll('button').forEach(b => b.className = 'w-20 h-14 rounded-xl overflow-hidden flex-shrink-0 border-2 border-transparent opacity-70 hover:opacity-100');
@@ -465,17 +594,25 @@
         }
 
         var activeDailyPrice = 0;
-        function openBookingModal(id, name, spec, price) {
-            activeDailyPrice = price;
-            document.getElementById('b-vehicleId').value = id;
-            document.getElementById('b-vehicleName').innerText = name;
-            document.getElementById('b-vehicleSpec').innerText = spec;
-            document.getElementById('b-vehiclePrice').innerText = 'Rp ' + price.toLocaleString('id-ID') + ' / hari';
+        function openBookingModalByIndex(idx) {
+            const v = catalogVehiclesCache[idx];
+            if (!v) return;
 
-            // Sinkronkan tanggal pengambilan di modal dengan tanggal filter
-            const filteredDate = document.getElementById('filter-date').value;
-            if (filteredDate) {
-                RentalinUI.setDateValue('b-date', filteredDate);
+            const chosenVehicleId = Array.isArray(v.available_unit_ids) && v.available_unit_ids.length > 0
+                ? v.available_unit_ids[0]
+                : v.id;
+
+            activeDailyPrice = Number(v.price_per_day || 0);
+            document.getElementById('booking-api-error').classList.add('hidden');
+            document.getElementById('b-vehicleId').value = chosenVehicleId;
+            document.getElementById('b-vehicleName').innerText = v.name;
+            document.getElementById('b-vehicleSpec').innerText = v.clean_spec || v.spec || '';
+            document.getElementById('b-vehiclePrice').innerText = 'Rp ' + activeDailyPrice.toLocaleString('id-ID') + ' / hari';
+
+            const { pickedDate } = getValidatedFilterState();
+            if (pickedDate) {
+                window.RentalinUI?.setDateValue('b-date', pickedDate);
+                writeRawControl('b-date', 'pickup_date', pickedDate);
             }
 
             updateEstimatedTotal();
@@ -483,9 +620,53 @@
         }
 
         function updateEstimatedTotal() {
-            const days = parseInt(document.getElementById('b-duration').value || 1);
+            const days = parseInt(readRawControl('b-duration', 'duration_days') || '1', 10) || 1;
             const total = activeDailyPrice * days;
             document.getElementById('b-estimatedTotal').innerText = 'Rp ' + total.toLocaleString('id-ID');
+        }
+
+        async function submitBookingApi(e) {
+            e.preventDefault();
+            const form = document.getElementById('apiBookingForm');
+            const errBox = document.getElementById('booking-api-error');
+            const btn = document.getElementById('btn-submit-booking');
+            const formData = new FormData(form);
+
+            errBox.classList.add('hidden');
+            btn.disabled = true;
+            btn.innerText = 'Memproses Nota...';
+
+            try {
+                const res = await fetch('/api/bookings', {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                    },
+                    body: formData,
+                });
+                const json = await res.json();
+
+                if (!res.ok || !json.success) {
+                    const firstErr = json.errors ? Object.values(json.errors)[0]?.[0] : null;
+                    errBox.innerText = firstErr || json.message || 'Gagal membuat pesanan.';
+                    errBox.classList.remove('hidden');
+                    return;
+                }
+
+                window.location.href = json.redirect_url || `/nota/${encodeURIComponent(json.booking_code)}`;
+            } catch (err) {
+                errBox.innerText = 'Koneksi ke server API gagal. Silakan coba lagi.';
+                errBox.classList.remove('hidden');
+            } finally {
+                btn.disabled = false;
+                btn.innerText = 'Buat Nota Digital & QRIS';
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', loadCatalogFromApi);
+        } else {
+            setTimeout(loadCatalogFromApi, 0);
         }
     </script>
 @endsection

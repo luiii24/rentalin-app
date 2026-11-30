@@ -42,60 +42,80 @@
         $activeQrisSrc = !empty($storeQrisUrl) ? $storeQrisUrl : $defaultDummyQris;
     @endphp
 
-    @if(session('success'))
-        <div class="mb-4 px-4 py-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2">
-            <i class="bi bi-check-circle-fill"></i> {{ session('success') }}
-        </div>
-    @endif
-
-    <!-- 4 KARTU STATISTIK UTAMA -->
+    <!-- 4 KARTU STATISTIK UTAMA (GAYA HORIZONTAL + WATERMARK ICON, KOMPOSISI WARNA RENTALIN) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-6">
-        <div class="bg-white rounded-3xl p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Total Pendapatan</p>
-                <p class="text-xl sm:text-2xl font-extrabold text-brand-ink mt-1">
+        <!-- 1. TOTAL PENDAPATAN (BRAND YELLOW) -->
+        <div class="relative overflow-hidden rounded-2xl bg-brand-yellow text-[#1E1E1E] p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
+            <div class="relative z-10 pr-14">
+                <div id="stat-total-revenue" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
                     Rp {{ number_format($totalRevenue, 0, ',', '.') }}
-                </p>
+                </div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider mt-1.5 opacity-80">
+                    Total Pendapatan
+                </div>
+                <div class="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/10 text-[#1E1E1E] text-[11px] font-extrabold">
+                    <i class="bi bi-check-circle-fill text-[10px]"></i>
+                    <span>Pembayaran Lunas</span>
+                </div>
             </div>
-            <div class="w-11 h-11 rounded-2xl bg-brand-yellow text-[#1E1E1E] flex items-center justify-center text-lg flex-shrink-0">
-                <i class="bi bi-wallet2"></i>
-            </div>
+            <i class="bi bi-wallet2 absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-[#1E1E1E]/15 pointer-events-none select-none"></i>
         </div>
 
-        <div class="bg-white rounded-3xl p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Sedang Disewa</p>
-                <p class="text-xl sm:text-2xl font-extrabold text-brand-ink mt-1">{{ $activeUnits }} Unit</p>
+        <!-- 2. SEDANG DISEWA (BRAND PINK) -->
+        <div class="relative overflow-hidden rounded-2xl bg-brand-pink text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
+            <div class="relative z-10 pr-14">
+                <div id="stat-active-units" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
+                    {{ number_format($activeUnits, 0, ',', '.') }} Unit
+                </div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider mt-1.5 text-white/90">
+                    Sedang Disewa
+                </div>
+                <div class="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-extrabold">
+                    <i class="bi bi-arrow-up-right text-[10px]"></i>
+                    <span>Unit Berjalan</span>
+                </div>
             </div>
-            <div class="w-11 h-11 rounded-2xl bg-brand-pink text-white flex items-center justify-center text-lg flex-shrink-0">
-                <i class="bi bi-car-front-fill"></i>
-            </div>
+            <i class="bi bi-car-front-fill absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-white/20 pointer-events-none select-none"></i>
         </div>
 
-        <div class="bg-white rounded-3xl p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Menunggu Konfirmasi</p>
-                <p class="text-xl sm:text-2xl font-extrabold text-brand-ink mt-1">{{ $pendingCount }} Pesanan</p>
+        <!-- 3. MENUNGGU KONFIRMASI (BRAND INK) -->
+        <div class="relative overflow-hidden rounded-2xl bg-[#1E1E1E] dark:bg-slate-800 dark:border dark:border-white/10 text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
+            <div class="relative z-10 pr-14">
+                <div id="stat-pending-count" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
+                    {{ number_format($pendingCount, 0, ',', '.') }} Pesanan
+                </div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider mt-1.5 text-white/80">
+                    Menunggu Konfirmasi
+                </div>
+                <div class="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 text-brand-yellow text-[11px] font-extrabold">
+                    <i class="bi bi-hourglass-split text-[10px]"></i>
+                    <span>Cek Bukti QRIS</span>
+                </div>
             </div>
-            <div class="w-11 h-11 rounded-2xl bg-brand-pinkSoft text-brand-pink flex items-center justify-center text-lg flex-shrink-0">
-                <i class="bi bi-hourglass-split"></i>
-            </div>
+            <i class="bi bi-qr-code-scan absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-white/15 pointer-events-none select-none"></i>
         </div>
 
-        <div class="bg-white rounded-3xl p-5 flex items-center justify-between">
-            <div>
-                <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">Stok Unit Siap</p>
-                <p class="text-xl sm:text-2xl font-extrabold text-brand-ink mt-1">{{ $readyUnits }} Unit</p>
+        <!-- 4. STOK UNIT SIAP (EMERALD) -->
+        <div class="relative overflow-hidden rounded-2xl bg-emerald-500 text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
+            <div class="relative z-10 pr-14">
+                <div id="stat-ready-units" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
+                    {{ number_format($readyUnits, 0, ',', '.') }} Unit
+                </div>
+                <div class="text-[11px] font-extrabold uppercase tracking-wider mt-1.5 text-white/90">
+                    Stok Unit Siap
+                </div>
+                <div class="mt-4 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/20 text-white text-[11px] font-extrabold">
+                    <i class="bi bi-shield-check text-[10px]"></i>
+                    <span>Armada Ready</span>
+                </div>
             </div>
-            <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg flex-shrink-0">
-                <i class="bi bi-check-circle"></i>
-            </div>
+            <i class="bi bi-check-circle-fill absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-white/20 pointer-events-none select-none"></i>
         </div>
     </div>
 
     <!-- BARIS TENGAH: RINGKASAN ARMADA & UPLOAD FOTO QRIS TOKO -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
-        <!-- KIRI (7 KOLOM) -->
+        <!-- KIRI (7 KOLOM): RINGKASAN OPERASIONAL & ARMADA -->
         <div class="lg:col-span-7 bg-white rounded-3xl p-6 flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between gap-3 mb-5">
@@ -103,7 +123,7 @@
                         <h2 class="text-base font-extrabold text-brand-ink">Ringkasan Operasional &amp; Armada</h2>
                         <p class="text-xs text-gray-400 mt-0.5">Rekap ketersediaan unit dan antrean verifikasi hari ini</p>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-brand-canvas text-[11px] font-extrabold text-brand-ink">
+                    <span id="stat-total-fleet" class="px-3 py-1 rounded-full bg-brand-canvas text-[11px] font-extrabold text-brand-ink">
                         Total {{ $totalFleet }} Armada
                     </span>
                 </div>
@@ -114,7 +134,7 @@
                             <span class="text-[11px] font-bold text-gray-500">Siap Disewa</span>
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                         </div>
-                        <p class="text-xl font-extrabold text-brand-ink">{{ $readyUnits }} Unit</p>
+                        <p id="summary-ready-units" class="text-xl font-extrabold text-brand-ink">{{ $readyUnits }} Unit</p>
                         <p class="text-[11px] text-gray-400 mt-0.5">Kondisi bersih &amp; siap jalan</p>
                     </div>
 
@@ -123,7 +143,7 @@
                             <span class="text-[11px] font-bold text-gray-500">Sedang Jalan</span>
                             <span class="w-2.5 h-2.5 rounded-full bg-brand-pink"></span>
                         </div>
-                        <p class="text-xl font-extrabold text-brand-ink">{{ $activeUnits }} Unit</p>
+                        <p id="summary-active-units" class="text-xl font-extrabold text-brand-ink">{{ $activeUnits }} Unit</p>
                         <p class="text-[11px] text-gray-400 mt-0.5">Dalam masa sewa aktif</p>
                     </div>
 
@@ -132,19 +152,19 @@
                             <span class="text-[11px] font-bold text-gray-500">Perawatan</span>
                             <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
                         </div>
-                        <p class="text-xl font-extrabold text-brand-ink">{{ $maintenanceUnits }} Unit</p>
+                        <p id="summary-maintenance-units" class="text-xl font-extrabold text-brand-ink">{{ $maintenanceUnits }} Unit</p>
                         <p class="text-[11px] text-gray-400 mt-0.5">Servis rutin berkala</p>
                     </div>
                 </div>
             </div>
 
             <div class="pt-3 flex flex-wrap items-center gap-2.5">
-                <a href="{{ route('admin.transactions') }}"
+                <a href="{{ route('admin.transactions') }}" data-admin-spa
                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover text-white text-xs font-extrabold transition">
                     <i class="bi bi-qr-code-scan"></i> Buka Scan QR &amp; Transaksi
                 </a>
 
-                <a href="{{ route('admin.vehicles.index') }}"
+                <a href="{{ route('admin.vehicles.index') }}" data-admin-spa
                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-brand-canvas hover:opacity-85 text-brand-ink text-xs font-extrabold transition">
                     <i class="bi bi-car-front"></i> Kelola Armada
                 </a>
@@ -160,20 +180,19 @@
                         <p class="text-xs text-gray-400 mt-0.5">Gambar QRIS ini otomatis tampil di semua Nota Digital penyewa</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold">
-                        {{ !empty($storeQrisUrl) ? 'QRIS Custom Aktif' : 'Aktif (Default)' }}
+                        Aktif
                     </span>
                 </div>
 
-                <form id="store-qris-form" action="{{ route('admin.qris.upload') }}" method="POST" enctype="multipart/form-data">
-                    @csrf
+                <form id="store-qris-form" onsubmit="event.preventDefault()">
                     <input type="file" id="store-qris-input" name="qris_image" accept="image/*" class="hidden"
-                           onchange="if(this.files && this.files[0]) document.getElementById('store-qris-form').submit()">
+                           onchange="uploadStoreQrisApi(this)">
                 </form>
 
                 <div onclick="document.getElementById('store-qris-input').click()"
                      class="bg-brand-canvas hover:opacity-95 rounded-2xl p-4 flex flex-col items-center justify-center text-center cursor-pointer transition min-h-[195px]">
                     <div class="flex flex-col items-center gap-2">
-                        <img src="{{ $activeQrisSrc }}" alt="QRIS Toko" class="w-40 h-40 object-contain rounded-2xl bg-white p-2 shadow-2xs border border-gray-200/70">
+                        <img id="store-qris-preview" src="{{ $activeQrisSrc }}" alt="QRIS Toko" class="w-40 h-40 object-contain rounded-2xl bg-white p-2 shadow-2xs border border-gray-200/70">
                         <span class="text-[11px] font-bold text-brand-pink">Klik gambar untuk mengganti foto QRIS</span>
                     </div>
                 </div>
@@ -185,15 +204,12 @@
                     <i class="bi bi-upload mr-1"></i> Upload / Ganti QRIS
                 </button>
 
-                @if(!empty($storeQrisUrl))
-                    <form action="{{ route('admin.qris.reset') }}" method="POST">
-                        @csrf
-                        <button type="submit"
-                            class="py-2.5 px-3.5 rounded-full bg-brand-canvas hover:opacity-85 text-gray-500 text-xs font-extrabold transition cursor-pointer">
-                            Reset Default
-                        </button>
-                    </form>
-                @endif
+                <div id="btn-reset-qris-wrap" class="{{ !empty($storeQrisUrl) ? '' : 'hidden' }}">
+                    <button type="button" onclick="resetStoreQrisApi()"
+                        class="py-2.5 px-3.5 rounded-full bg-brand-canvas hover:opacity-85 text-gray-500 text-xs font-extrabold transition cursor-pointer">
+                        Reset Default
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -205,23 +221,20 @@
                 <h2 class="text-base font-extrabold text-brand-ink">Aktivitas Penyewaan Terbaru</h2>
                 <p class="text-xs text-gray-400 mt-0.5">Pantauan cepat pesanan masuk terbaru</p>
             </div>
-            <a href="{{ route('admin.transactions') }}"
+            <a href="{{ route('admin.transactions') }}" data-admin-spa
                class="text-xs font-extrabold text-brand-pink hover:underline">
                 Lihat Semua &amp; Scan QR →
             </a>
         </div>
 
-        <div class="space-y-2.5">
-            @forelse($recentRentals as $idx => $item)
+        <div id="recent-rentals-list" class="space-y-2.5">
+            @forelse(($recentRentals ?? []) as $idx =>$item)
                 @php
                     $isPaid = ($item->payment?->payment_status === 'paid');
                     $hasProof = !empty($item->payment?->proof_image);
                 @endphp
                 <div class="bg-brand-canvas rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl bg-white text-brand-pink flex items-center justify-center font-mono text-xs font-extrabold">
-                            #{{ str_pad($idx + 1, 2, '0', STR_PAD_LEFT) }}
-                        </div>
                         <div>
                             <div class="flex items-center gap-2">
                                 <span class="font-mono text-xs font-extrabold text-brand-pink">{{ $item->booking_code }}</span>
@@ -246,15 +259,218 @@
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-4">
                         <span class="text-sm font-extrabold text-brand-ink">Rp {{ number_format($item->total_price, 0, ',', '.') }}</span>
-                        <a href="{{ route('admin.transactions', ['code' => $item->booking_code]) }}"
+                        <a href="{{ route('admin.transactions', ['code' => $item->booking_code]) }}" data-admin-spa
                            class="px-3.5 py-1.5 rounded-full bg-white text-brand-ink text-[11px] font-extrabold hover:opacity-85 transition">
                             Proses
                         </a>
                     </div>
                 </div>
             @empty
-                <p class="text-xs text-gray-400 text-center py-6">Belum ada transaksi penyewaan masuk.</p>
+                <p class="text-xs text-gray-400 text-center py-6">Memuat aktivitas penyewaan terbaru...</p>
             @endforelse
         </div>
     </div>
+
+    <script>
+        (function() {
+            const DASH_CSRF = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
+            const DEFAULT_DUMMY_QRIS = @json($defaultDummyQris);
+            const TRANSACTIONS_BASE_URL = "{{ route('admin.transactions') }}";
+
+            function escDash(str) {
+                return String(str || '').replace(/[&<>"']/g, m => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[m]));
+            }
+
+            async function loadDashboardFromApi() {
+                try {
+                    const res = await fetch('/api/admin/dashboard', {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    const json = await res.json();
+                    if (!res.ok) return;
+
+                    const payload = json.data ?? json;
+                    const stats = payload.stats || {};
+
+                    const revenue     = Number(stats.revenue ?? stats.total_revenue ?? 0);
+                    const activeUnits = Number(stats.rented ?? stats.active_rentals ?? 0);
+                    const pendingCnt  = Number(stats.pending ?? stats.waiting_confirmation ?? 0);
+                    const readyUnits  = Number(stats.available ?? stats.available_units ?? 0);
+                    const maintUnits  = Number(stats.maintenance ?? stats.maintenance_units ?? 0);
+                    const totalFleet  = Number(stats.total_fleet ?? stats.total_units ?? (activeUnits + readyUnits + maintUnits));
+
+                    const elRev = document.getElementById('stat-total-revenue');
+                    const elAct = document.getElementById('stat-active-units');
+                    const elPen = document.getElementById('stat-pending-count');
+                    const elRdy = document.getElementById('stat-ready-units');
+                    const elTot = document.getElementById('stat-total-fleet');
+                    const sumRdy = document.getElementById('summary-ready-units');
+                    const sumAct = document.getElementById('summary-active-units');
+                    const sumMnt = document.getElementById('summary-maintenance-units');
+
+                    if (elRev) elRev.innerText = 'Rp ' + revenue.toLocaleString('id-ID');
+                    if (elAct) elAct.innerText = activeUnits.toLocaleString('id-ID') + ' Unit';
+                    if (elPen) elPen.innerText = pendingCnt.toLocaleString('id-ID') + ' Pesanan';
+                    if (elRdy) elRdy.innerText = readyUnits.toLocaleString('id-ID') + ' Unit';
+                    if (elTot) elTot.innerText = `Total ${totalFleet} Armada`;
+                    if (sumRdy) sumRdy.innerText = `${readyUnits} Unit`;
+                    if (sumAct) sumAct.innerText = `${activeUnits} Unit`;
+                    if (sumMnt) sumMnt.innerText = `${maintUnits} Unit`;
+
+                    const qrisUrl = payload.store_qris_url ?? payload.storeQrisUrl ?? null;
+                    const qrisImg = document.getElementById('store-qris-preview');
+                    const resetWrap = document.getElementById('btn-reset-qris-wrap');
+                    if (qrisImg) {
+                        qrisImg.src = qrisUrl || DEFAULT_DUMMY_QRIS;
+                    }
+                    if (resetWrap) {
+                        resetWrap.classList.toggle('hidden', !qrisUrl);
+                    }
+
+                    const recentList = payload.recent_rentals ?? payload.recent_transactions ?? [];
+                    const container = document.getElementById('recent-rentals-list');
+                    if (container) {
+                        if (!Array.isArray(recentList) || recentList.length === 0) {
+                            container.innerHTML = `<p class="text-xs text-gray-400 text-center py-6">Belum ada transaksi penyewaan masuk.</p>`;
+                        } else {
+                            container.innerHTML = recentList.map(item => {
+                                const statusRaw = String(item.status || 'pending').toLowerCase();
+                                const isPaid = (item.payment?.payment_status === 'paid') || ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
+                                const hasProof = Boolean(item.payment_proof_url || item.payment_proof || item.payment?.proof_image || item.payment?.proof_path);
+                                const vehicleName = item.vehicle?.name || item.vehicle_name || 'Unit';
+
+                                let badgeHtml = `
+                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                                        Menunggu Pembayaran
+                                    </span>`;
+                                if (isPaid) {
+                                    badgeHtml = `
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                            Lunas
+                                        </span>`;
+                                } else if (hasProof) {
+                                    badgeHtml = `
+                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                                            Menunggu Konfirmasi
+                                        </span>`;
+                                }
+
+                                return `
+                                    <div class="bg-brand-canvas rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="flex items-center gap-3">
+                                            <div>
+                                                <div class="flex items-center gap-2">
+                                                    <span class="font-mono text-xs font-extrabold text-brand-pink">${escDash(item.booking_code)}</span>
+                                                    ${badgeHtml}
+                                                </div>
+                                                <p class="text-xs font-bold text-brand-ink mt-0.5">
+                                                    ${escDash(item.customer_name)} • ${escDash(vehicleName)} (${item.duration_days || 1} Hari)
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center justify-between sm:justify-end gap-4">
+                                            <span class="text-sm font-extrabold text-brand-ink">Rp ${Number(item.total_price || 0).toLocaleString('id-ID')}</span>
+                                            <a href="${TRANSACTIONS_BASE_URL}?code=${encodeURIComponent(item.booking_code)}" data-admin-spa
+                                               class="px-3.5 py-1.5 rounded-full bg-white text-brand-ink text-[11px] font-extrabold hover:opacity-85 transition">
+                                                Proses
+                                            </a>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('');
+                        }
+                    }
+                } catch (err) {
+                    // Tetap pertahankan state fallback jika jaringan bermasalah
+                }
+            }
+
+            window.uploadStoreQrisApi = async function(input) {
+                if (!input.files || !input.files[0]) return;
+                const formData = new FormData();
+                formData.append('qris_image', input.files[0]);
+
+                try {
+                    const res = await fetch('/api/admin/settings/qris', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': DASH_CSRF,
+                        },
+                        body: formData,
+                    });
+                    const json = await res.json();
+                    if (!res.ok) {
+                        window.RentalinPopup?.show({
+                            type: 'failed',
+                            title: 'Gagal Upload QRIS',
+                            message: json.message || 'Gagal mengunggah gambar QRIS.',
+                        });
+                        return;
+                    }
+
+                    const payload = json.data ?? json;
+                    const newUrl = payload.store_qris_url || URL.createObjectURL(input.files[0]);
+                    document.getElementById('store-qris-preview').src = newUrl;
+                    document.getElementById('btn-reset-qris-wrap')?.classList.remove('hidden');
+                    input.value = '';
+
+                    window.RentalinPopup?.show({
+                        type: 'success',
+                        title: 'QRIS Diperbarui',
+                        message: json.message || 'Foto QRIS pembayaran toko berhasil disimpan.',
+                    });
+                } catch (err) {
+                    window.RentalinPopup?.show({
+                        type: 'failed',
+                        title: 'Kesalahan Jaringan',
+                        message: 'Tidak dapat terhubung ke server saat mengunggah QRIS.',
+                    });
+                }
+            };
+
+            window.resetStoreQrisApi = async function() {
+                try {
+                    const res = await fetch('/api/admin/settings/qris', {
+                        method: 'DELETE',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': DASH_CSRF,
+                        },
+                    });
+                    const json = await res.json();
+                    if (!res.ok) {
+                        window.RentalinPopup?.show({
+                            type: 'failed',
+                            title: 'Gagal Reset QRIS',
+                            message: json.message || 'Gagal mereset QRIS ke default.',
+                        });
+                        return;
+                    }
+
+                    document.getElementById('store-qris-preview').src = DEFAULT_DUMMY_QRIS;
+                    document.getElementById('btn-reset-qris-wrap')?.classList.add('hidden');
+
+                    window.RentalinPopup?.show({
+                        type: 'success',
+                        title: 'QRIS Direset',
+                        message: json.message || 'Foto QRIS dikembalikan ke QRIS default.',
+                    });
+                } catch (err) {
+                    window.RentalinPopup?.show({
+                        type: 'failed',
+                        title: 'Kesalahan Jaringan',
+                        message: 'Tidak dapat terhubung ke server.',
+                    });
+                }
+            };
+
+            loadDashboardFromApi();
+        })();
+    </script>
 @endsection

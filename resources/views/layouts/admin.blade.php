@@ -32,34 +32,30 @@
 
     <!-- SIDEBAR ADMIN (DESKTOP) -->
     <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-gray-100 fixed inset-y-0 left-0 z-30">
+        <!-- POJOK KIRI: LINGKARAN KUNING + RENTALIN ADMIN. -->
         <div class="h-20 px-6 flex items-center gap-3 border-b border-gray-100">
-            <span class="w-9 h-9 rounded-full bg-brand-yellow flex items-center justify-center text-[#1E1E1E] text-base flex-shrink-0">
-                <i class="bi bi-car-front-fill"></i>
-            </span>
-            <div>
-                <span class="font-extrabold text-lg tracking-tight text-brand-ink block leading-none">Rentalin</span>
-                <span class="text-[10px] font-bold uppercase tracking-widest text-brand-pink">Admin Panel</span>
-            </div>
+            <span class="w-9 h-9 rounded-full bg-[#F3C94B] flex-shrink-0"></span>
+            <span class="font-extrabold text-lg tracking-tight text-brand-ink">Rentalin Admin.</span>
         </div>
 
-        <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
+        <nav class="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
             <a href="{{ route('admin.dashboard') }}" data-admin-spa data-admin-nav="dashboard"
-               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.dashboard') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
+               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.dashboard') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
                 <i class="bi bi-grid-1x2-fill text-sm"></i> Ringkasan Dashboard
             </a>
 
             <a href="{{ route('admin.transactions') }}" data-admin-spa data-admin-nav="transactions"
-               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.transactions', 'admin.scan') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
+               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.transactions', 'admin.scan') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
                 <i class="bi bi-qr-code-scan text-sm"></i> Transaksi &amp; Scan QR
             </a>
 
             <a href="{{ route('admin.vehicles.index') }}" data-admin-spa data-admin-nav="vehicles"
-               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.vehicles.*') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
+               class="admin-nav-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.vehicles.*') ? 'bg-brand-pink text-white shadow-xs' : 'text-gray-500 hover:bg-brand-canvas hover:text-brand-ink' }}">
                 <i class="bi bi-car-front-fill text-sm"></i> Kelola Armada
             </a>
 
             <a href="{{ route('home') }}" target="_blank"
-               class="flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold text-gray-500 hover:bg-brand-canvas hover:text-brand-ink transition">
+               class="flex items-center gap-3 px-4 py-3 rounded-full text-xs font-bold text-gray-500 hover:bg-brand-canvas hover:text-brand-ink transition">
                 <i class="bi bi-box-arrow-up-right text-sm"></i> Lihat Web Publik
             </a>
         </nav>
@@ -68,12 +64,12 @@
             @if(Route::has('logout'))
                 <form action="{{ route('logout') }}" method="POST">
                     @csrf
-                    <button type="submit" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-brand-canvas hover:bg-brand-pinkSoft hover:text-brand-pink text-xs font-extrabold text-gray-600 transition cursor-pointer">
+                    <button type="submit" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-brand-canvas hover:bg-brand-pinkSoft hover:text-brand-pink text-xs font-extrabold text-gray-600 transition cursor-pointer">
                         <i class="bi bi-box-arrow-left"></i> Keluar Admin
                     </button>
                 </form>
             @else
-                <a href="{{ route('home') }}" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-brand-canvas hover:bg-brand-pinkSoft hover:text-brand-pink text-xs font-extrabold text-gray-600 transition">
+                <a href="{{ route('home') }}" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-brand-canvas hover:bg-brand-pinkSoft hover:text-brand-pink text-xs font-extrabold text-gray-600 transition">
                     <i class="bi bi-box-arrow-left"></i> Kembali ke Beranda
                 </a>
             @endif
@@ -82,15 +78,13 @@
 
     <!-- KONTEN UTAMA ADMIN -->
     <div class="flex-1 lg:pl-64 flex flex-col min-w-0">
-        <!-- NAVBAR ADMIN (MOBILE IDENTIK NAVBAR UTAMA TANPA CEK NOTA + DESKTOP TOPBAR) -->
+        <!-- NAVBAR ADMIN (MOBILE GARIS TIGA ANIMASI + DESKTOP TOPBAR) -->
         <header id="admin-topbar-header" class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-gray-100 transition-colors duration-300">
             <!-- TAMPILAN MOBILE (< lg) -->
             <div class="lg:hidden px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4">
                 <a href="{{ route('admin.dashboard') }}" data-admin-spa class="flex items-center gap-2.5 group">
-                    <span class="w-9 h-9 rounded-full bg-brand-yellow flex items-center justify-center text-[#1E1E1E] text-base transition-transform duration-300 group-hover:scale-105">
-                        <i class="bi bi-car-front-fill"></i>
-                    </span>
-                    <span class="font-extrabold text-lg sm:text-xl tracking-tight text-brand-ink">Rentalin</span>
+                    <span class="w-9 h-9 rounded-full bg-[#F3C94B] flex-shrink-0 transition-transform duration-300 group-hover:scale-105"></span>
+                    <span class="font-extrabold text-lg sm:text-xl tracking-tight text-brand-ink">Rentalin Admin.</span>
                 </a>
 
                 <div class="flex items-center gap-1.5 sm:gap-2.5">
@@ -113,7 +107,7 @@
 
             <!-- TAMPILAN DESKTOP (>= lg) -->
             <div class="hidden lg:flex h-20 px-8 items-center justify-between gap-3">
-                <h2 id="admin-topbar-title" class="font-extrabold text-lg text-brand-ink truncate">@yield('page-title', 'Dashboard Admin')</h2>
+                <h2 id="admin-topbar-title" class="font-extrabold text-lg text-brand-ink truncate">@yield('page-title', 'Ringkasan Dashboard')</h2>
 
                 <div class="flex items-center gap-3 flex-shrink-0">
                     <button type="button" onclick="toggleThemeMode()" title="Ganti Mode Siang / Malam" aria-label="Ganti Tema"
@@ -129,26 +123,26 @@
                 </div>
             </div>
 
-            <!-- DRAWER MENU MOBILE (SLIDE DOWN IDENTIK HALAMAN UTAMA) -->
+            <!-- DRAWER MENU MOBILE -->
             <div id="admin-mobile-menu-drawer" class="lg:hidden max-h-0 opacity-0 -translate-y-2 pointer-events-none overflow-hidden bg-white transition-all duration-300 ease-out">
                 <div class="px-4 pt-2 pb-5 space-y-1.5">
                     <a href="{{ route('admin.dashboard') }}" data-admin-spa data-admin-nav="dashboard" onclick="closeAdminMobileMenu()"
-                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.dashboard') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
+                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.dashboard') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
                         <i class="bi bi-grid-1x2-fill"></i> Ringkasan Dashboard
                     </a>
 
                     <a href="{{ route('admin.transactions') }}" data-admin-spa data-admin-nav="transactions" onclick="closeAdminMobileMenu()"
-                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.transactions', 'admin.scan') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
+                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.transactions', 'admin.scan') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
                         <i class="bi bi-qr-code-scan"></i> Transaksi &amp; Scan QR
                     </a>
 
                     <a href="{{ route('admin.vehicles.index') }}" data-admin-spa data-admin-nav="vehicles" onclick="closeAdminMobileMenu()"
-                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold transition {{ request()->routeIs('admin.vehicles.*') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
+                       class="admin-mob-link flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold transition {{ request()->routeIs('admin.vehicles.*') ? 'bg-brand-pink text-white' : 'text-gray-600 hover:bg-brand-canvas' }}">
                         <i class="bi bi-car-front-fill"></i> Kelola Armada
                     </a>
 
                     <a href="{{ route('home') }}" target="_blank" onclick="closeAdminMobileMenu()"
-                       class="flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-extrabold text-gray-600 hover:bg-brand-canvas transition">
+                       class="flex items-center justify-between px-4 py-3 rounded-full text-xs font-extrabold text-gray-600 hover:bg-brand-canvas transition">
                         <span class="flex items-center gap-3">
                             <i class="bi bi-box-arrow-up-right"></i> Lihat Web Publik
                         </span>
@@ -158,13 +152,13 @@
                         @if(Route::has('logout'))
                             <form action="{{ route('logout') }}" method="POST">
                                 @csrf
-                                <button type="submit" class="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold text-brand-pink hover:bg-brand-pinkSoft transition cursor-pointer">
+                                <button type="submit" class="w-full flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold text-brand-pink hover:bg-brand-pinkSoft transition cursor-pointer">
                                     <i class="bi bi-box-arrow-left"></i> Keluar Admin
                                 </button>
                             </form>
                         @else
                             <a href="{{ route('home') }}" onclick="closeAdminMobileMenu()"
-                               class="flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-extrabold text-brand-pink hover:bg-brand-pinkSoft transition">
+                               class="flex items-center gap-3 px-4 py-3 rounded-full text-xs font-extrabold text-brand-pink hover:bg-brand-pinkSoft transition">
                                 <i class="bi bi-box-arrow-left"></i> Kembali ke Beranda
                             </a>
                         @endif

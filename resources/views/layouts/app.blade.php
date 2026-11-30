@@ -15,10 +15,8 @@
     <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md transition-colors duration-300">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4">
             <!-- Brand Logo -->
-            <a href="{{ route('home') }}" data-public-spa class="flex items-center gap-2.5 group">
-                <span class="w-9 h-9 rounded-full bg-brand-yellow flex items-center justify-center text-[#1E1E1E] text-base transition-transform duration-300 group-hover:scale-105">
-                    <i class="bi bi-car-front-fill"></i>
-                </span>
+            <a href="{{ route('home') }}" class="flex items-center gap-2.5 group">
+                 <span class="material-symbols-rounded !text-[20px]">bath_public_large</span>
                 <span class="font-extrabold text-lg sm:text-xl tracking-tight text-brand-ink">Rentalin</span>
             </a>
 
@@ -163,7 +161,7 @@
 
         <button type="button" id="cs-toggle-btn" title="Bantuan CS (Geser untuk memindahkan)" aria-label="Bantuan CS"
             class="relative w-12 h-12 rounded-full bg-brand-pink hover:bg-brand-pinkHover text-white shadow-lg flex items-center justify-center text-lg transition-all duration-200 cursor-grab active:cursor-grabbing touch-none focus:outline-none">
-            <i id="cs-icon-headset" class="bi bi-headset absolute transition-all duration-300 opacity-100 rotate-0 scale-100"></i>
+            <span id="cs-icon-headset" class="material-symbols-rounded absolute transition-all duration-300 opacity-100 rotate-0 scale-100">support_agent</span>
             <i id="cs-icon-close" class="bi bi-x-lg text-base absolute transition-all duration-300 opacity-0 -rotate-90 scale-50"></i>
         </button>
     </div>

@@ -124,29 +124,34 @@
                 </div>
             </div>
 
-            <div class="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+            <!-- BARIS BAWAH: TOTAL TAGIHAN (KIRI) & STATUS SEJAJAR + TOMBOL SELESAIKAN DI BAWAHNYA (KANAN) -->
+            <div class="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div class="flex-shrink-0">
                     <p class="text-[11px] font-semibold text-gray-400">Total Tagihan</p>
-                    <p id="detail-total-amount" class="text-xl font-extrabold text-brand-ink">Rp 0</p>
-                    <p id="detail-collateral-info" class="hidden text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5"></p>
+                    <p id="detail-total-amount" class="text-xl sm:text-2xl font-extrabold text-brand-ink whitespace-nowrap leading-tight mt-0.5">Rp 0</p>
+                    <p id="detail-collateral-info" class="hidden text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-1 whitespace-nowrap"></p>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" id="btn-confirm-payment" onclick="openConfirmPaymentModal()"
-                        class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold transition-all cursor-pointer">
-                        <i id="icon-confirm-payment" class="bi bi-check2-circle"></i>
-                        <span id="label-confirm-payment">Konfirmasi Pembayaran</span>
-                    </button>
+                <div class="w-full sm:w-auto sm:ml-auto flex flex-col gap-2">
+                    <!-- BARIS ATAS (SEJAJAR): PEMBAYARAN & DIAMBIL -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" id="btn-confirm-payment" onclick="openConfirmPaymentModal()"
+                            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer">
+                            <i id="icon-confirm-payment" class="bi bi-check2-circle"></i>
+                            <span id="label-confirm-payment">Konfirmasi Bayar</span>
+                        </button>
 
-                    <button type="button" id="btn-confirm-pickup" onclick="openConfirmPickupModal()" disabled
-                        title="Konfirmasi pembayaran terlebih dahulu"
-                        class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all">
-                        <i id="icon-confirm-pickup" class="bi bi-lock-fill"></i>
-                        <span id="label-confirm-pickup">Unit Sudah Diambil</span>
-                    </button>
+                        <button type="button" id="btn-confirm-pickup" onclick="openConfirmPickupModal()" disabled
+                            title="Konfirmasi pembayaran terlebih dahulu"
+                            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all">
+                            <i id="icon-confirm-pickup" class="bi bi-lock-fill"></i>
+                            <span id="label-confirm-pickup">Konfirmasi Ambil</span>
+                        </button>
+                    </div>
 
+                    <!-- BARIS BAWAH (TUMPUK SEJAJAR): SELESAIKAN & KEMBALI -->
                     <button type="button" id="btn-confirm-return" onclick="submitConfirmReturn()"
-                        class="hidden inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold transition-all cursor-pointer">
+                        class="hidden w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer">
                         <i class="bi bi-arrow-return-left"></i>
                         <span>Selesaikan &amp; Kembali</span>
                     </button>
@@ -160,7 +165,7 @@
         <div>
             <h2 class="text-sm sm:text-base font-extrabold text-brand-ink">Daftar Transaksi Penyewaan</h2>
             <p class="text-xs text-gray-400">
-                Menampilkan <strong id="tx-visible-count" class="text-brand-ink">{{ count($normalizedRentals) }}</strong> dari <strong class="text-brand-ink">{{ count($normalizedRentals) }}</strong> transaksi
+                Menampilkan <strong id="tx-visible-count" class="text-brand-ink">{{ count($normalizedRentals) }}</strong> dari <strong id="tx-total-count" class="text-brand-ink">{{ count($normalizedRentals) }}</strong> transaksi
             </p>
         </div>
 
@@ -275,7 +280,7 @@
         @endforeach
         <tr id="tx-empty-row" data-empty-row="true" class="{{ count($normalizedRentals) === 0 ? '' : 'hidden' }}">
             <td colspan="8" class="py-10 text-center text-xs text-gray-400">
-                Tidak ada transaksi yang cocok dengan pencarian atau filter status.
+                Memuat data transaksi...
             </td>
         </tr>
     </x-table>
@@ -446,16 +451,69 @@
     </div>
 
     <script>
+        const TX_STORAGE_BASE = "{{ asset('storage') }}";
+
+        function escTxHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function normalizeApiRental(r) {
+            const statusRaw   = String(r.status || 'pending').toLowerCase();
+            const isCompleted = statusRaw === 'completed';
+            const isPickedUp  = ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
+            const isPaid      = (r.payment?.payment_status === 'paid') || isPickedUp;
+
+            let proofUrl = r.payment_proof_url || null;
+            if (!proofUrl) {
+                const proofRaw = r.payment_proof || r.payment?.proof_image || r.payment?.proof_path || null;
+                if (proofRaw) {
+                    proofUrl = (String(proofRaw).startsWith('http') || String(proofRaw).startsWith('data:'))
+                        ? proofRaw
+                        : `${TX_STORAGE_BASE}/${proofRaw}`;
+                }
+            }
+
+            return {
+                id:              r.id ?? 0,
+                booking_code:    r.booking_code ?? 'RNTL-DEMO01',
+                customer_name:   r.customer_name ?? 'Pelanggan',
+                customer_phone:  r.customer_phone ?? '-',
+                vehicle_name:    r.vehicle?.name ?? r.vehicle_name ?? 'Unit Armada',
+                license_plate:   r.vehicle?.license_plate ?? r.license_plate ?? '',
+                pickup_date:     r.pickup_date ?? '',
+                duration_days:   Number(r.duration_days ?? 1),
+                total_amount:    Number(r.total_price ?? r.total_amount ?? 0),
+                payment_proof:   proofUrl,
+                is_paid:         isPaid,
+                is_picked_up:    isPickedUp,
+                is_completed:    isCompleted,
+                collateral_type: r.collateral_type ?? null,
+            };
+        }
+
         (function() {
             const TX_CSRF = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
             window.TX_CSRF = TX_CSRF;
             window.dashboardRentals = @json($normalizedRentals);
 
-            const requestedCode = @json($initialCode);
+            const requestedCode = String(@json($initialCode) || '').toUpperCase();
             const preselected = window.dashboardRentals.find(r => r.booking_code.toUpperCase() === requestedCode);
             window.selectedRental = preselected || window.dashboardRentals[0] || null;
             window.html5QrScanner = null;
         })();
+
+        function notifyPopup(type, title, message) {
+            if (window.RentalinPopup) {
+                window.RentalinPopup.show({
+                    type: type,
+                    title: title,
+                    message: message,
+                    duration: 4000,
+                });
+            }
+        }
 
         function getRentalState(rental) {
             if (rental.is_completed) return 'selesai';
@@ -463,6 +521,123 @@
             if (rental.is_paid) return 'siap_diambil';
             if (rental.payment_proof) return 'menunggu_konfirmasi';
             return 'menunggu_pembayaran';
+        }
+
+        function buildStatusBadgeHtml(state) {
+            if (state === 'selesai') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300"><span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span> Selesai</span>`;
+            }
+            if (state === 'disewa') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Sedang Disewa</span>`;
+            }
+            if (state === 'siap_diambil') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Diambil</span>`;
+            }
+            if (state === 'menunggu_konfirmasi') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Menunggu Konfirmasi</span>`;
+            }
+            return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menunggu Pembayaran</span>`;
+        }
+
+        function renderTransactionsTableFromCache() {
+            const tbody = document.querySelector('#transactions-table tbody');
+            const emptyRow = document.getElementById('tx-empty-row');
+            if (!tbody) return;
+
+            tbody.querySelectorAll('tr.rental-row').forEach(r => r.remove());
+
+            const totalEl = document.getElementById('tx-total-count');
+            if (totalEl) totalEl.innerText = window.dashboardRentals.length;
+
+            if (emptyRow) {
+                const td = emptyRow.querySelector('td');
+                if (td) td.innerText = 'Tidak ada transaksi yang cocok dengan pencarian atau filter status.';
+            }
+
+            window.dashboardRentals.forEach(item => {
+                const rowState = getRentalState(item);
+                const searchHaystack = `${item.booking_code} ${item.customer_name} ${item.customer_phone} ${item.vehicle_name} ${item.license_plate}`.toLowerCase();
+                const plateHtml = item.license_plate
+                    ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold bg-brand-canvas border border-gray-200/80 text-brand-ink mt-1">${escTxHtml(item.license_plate)}</span>`
+                    : '';
+
+                const tr = document.createElement('tr');
+                tr.dataset.code = item.booking_code;
+                tr.dataset.state = rowState;
+                tr.dataset.search = searchHaystack;
+                tr.className = 'rental-row cursor-pointer hover:bg-brand-canvas/40 transition';
+                tr.onclick = () => selectTransactionByCode(item.booking_code);
+
+                tr.innerHTML = `
+                    <td class="py-3.5 pl-5 pr-2" onclick="event.stopPropagation()">
+                        <input type="checkbox" class="w-4 h-4 rounded bg-brand-canvas accent-brand-pink cursor-pointer">
+                    </td>
+                    <td class="py-3.5 px-4 font-mono font-extrabold text-brand-pink" data-sort="${escTxHtml(item.booking_code)}">
+                        ${escTxHtml(item.booking_code)}
+                    </td>
+                    <td class="py-3.5 px-4" data-sort="${escTxHtml(item.customer_name)}">
+                        <p class="font-bold text-brand-ink">${escTxHtml(item.customer_name)}</p>
+                        <p class="text-[11px] text-gray-400">${escTxHtml(RentalinUI.formatPhone(item.customer_phone))}</p>
+                    </td>
+                    <td class="py-3.5 px-4" data-sort="${escTxHtml(item.vehicle_name)}">
+                        <p class="font-bold text-brand-ink">${escTxHtml(item.vehicle_name)}</p>
+                        ${plateHtml}
+                    </td>
+                    <td class="py-3.5 px-4 text-xs text-gray-500" data-sort="${escTxHtml(item.pickup_date)}">
+                        <p class="font-semibold text-brand-ink">${escTxHtml(RentalinUI.formatDate(item.pickup_date, 'short'))}</p>
+                        <p class="text-[11px] text-gray-400">${item.duration_days} Hari</p>
+                    </td>
+                    <td class="py-3.5 px-4 font-extrabold text-brand-ink" data-sort="${item.total_amount}">
+                        ${escTxHtml(RentalinUI.formatRupiah(item.total_amount))}
+                    </td>
+                    <td class="py-3.5 px-4" data-sort="${rowState}">
+                        ${buildStatusBadgeHtml(rowState)}
+                    </td>
+                    <td class="py-3.5 px-4 text-right" onclick="event.stopPropagation()">
+                        <button type="button" onclick="selectTransactionByCode('${escTxHtml(item.booking_code)}')"
+                            class="px-3.5 py-1.5 rounded-full bg-brand-canvas hover:opacity-85 text-brand-ink text-[11px] font-extrabold transition cursor-pointer">
+                            Pilih
+                        </button>
+                    </td>
+                `;
+
+                if (emptyRow) {
+                    tbody.insertBefore(tr, emptyRow);
+                } else {
+                    tbody.appendChild(tr);
+                }
+            });
+
+            filterTransactionsTable();
+        }
+
+        async function loadTransactionsFromApi() {
+            try {
+                const res = await fetch('/api/admin/transactions', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' },
+                });
+                const json = await res.json();
+                if (!res.ok) return;
+
+                const payload = json.data ?? json;
+                const rawList = payload.transactions ?? payload.rentals ?? (Array.isArray(payload) ? payload : []);
+                window.dashboardRentals = rawList.map(normalizeApiRental);
+
+                const requestedCode = String(@json($initialCode) || document.getElementById('scan-code-input')?.value || '').trim().toUpperCase();
+                const preselected = window.dashboardRentals.find(r => r.booking_code.toUpperCase() === requestedCode);
+                window.selectedRental = preselected || window.dashboardRentals[0] || null;
+
+                renderTransactionsTableFromCache();
+                renderSelectedRentalPanel();
+            } catch (err) {
+                const emptyRow = document.getElementById('tx-empty-row');
+                if (emptyRow && window.dashboardRentals.length === 0) {
+                    emptyRow.classList.remove('hidden');
+                    const td = emptyRow.querySelector('td');
+                    if (td) td.innerText = 'Gagal memuat transaksi dari server.';
+                }
+            }
         }
 
         function renderSelectedRentalPanel() {
@@ -490,7 +665,7 @@
             const colInfo     = document.getElementById('detail-collateral-info');
 
             if (rental.collateral_type) {
-                colInfo.innerText = `Jaminan tersimpan: ${rental.collateral_type}`;
+                colInfo.innerText = `Jaminan tersimpan!`;
                 colInfo.classList.remove('hidden');
             } else {
                 colInfo.classList.add('hidden');
@@ -498,36 +673,36 @@
 
             if (rental.is_paid) {
                 btnPay.disabled = true;
-                btnPay.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold cursor-default';
+                btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold whitespace-nowrap cursor-default';
                 iconPay.className = 'bi bi-check-circle-fill';
-                labelPay.innerText = 'Pembayaran Sah';
+                labelPay.innerText = 'Pembayaran';
             } else if (!rental.payment_proof) {
                 btnPay.disabled = true;
-                btnPay.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all';
+                btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all';
                 iconPay.className = 'bi bi-lock-fill';
-                labelPay.innerText = 'Konfirmasi Pembayaran';
+                labelPay.innerText = 'Konfirmasi Bayar';
             } else {
                 btnPay.disabled = false;
-                btnPay.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold transition-all cursor-pointer';
+                btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer';
                 iconPay.className = 'bi bi-check2-circle';
-                labelPay.innerText = 'Konfirmasi Pembayaran';
+                labelPay.innerText = 'Konfirmasi Bayar';
             }
 
             if (!rental.is_paid) {
                 btnPickup.disabled = true;
-                btnPickup.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all';
+                btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all';
                 iconPickup.className = 'bi bi-lock-fill';
-                labelPickup.innerText = 'Unit Sudah Diambil';
+                labelPickup.innerText = 'Konfirmasi Ambil';
             } else if (rental.is_picked_up) {
                 btnPickup.disabled = true;
-                btnPickup.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold cursor-default';
-                iconPickup.className = 'bi bi-car-front-fill';
-                labelPickup.innerText = rental.is_completed ? 'Sewa Selesai' : 'Unit Sudah Diambil';
+                btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold whitespace-nowrap cursor-default';
+                iconPickup.className = 'bi bi-check-circle-fill';
+                labelPickup.innerText = 'Diambil';
             } else {
                 btnPickup.disabled = false;
-                btnPickup.className = 'inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-brand-yellow hover:opacity-90 active:scale-95 text-[#1E1E1E] text-xs font-extrabold transition-all cursor-pointer';
+                btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-yellow hover:opacity-90 active:scale-95 text-[#1E1E1E] text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer';
                 iconPickup.className = 'bi bi-key-fill';
-                labelPickup.innerText = 'Unit Sudah Diambil';
+                labelPickup.innerText = 'Konfirmasi Ambil';
             }
 
             if (btnReturn) {
@@ -546,7 +721,7 @@
                 statusBadge.innerText = 'Sedang Disewa';
             } else if (state === 'siap_diambil') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
-                statusBadge.innerText = 'Lunas • Siap Diambil';
+                statusBadge.innerText = 'Siap Diambil';
             } else if (state === 'menunggu_konfirmasi') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-blue-500/15 text-blue-600 dark:text-blue-400';
                 statusBadge.innerText = 'Menunggu Konfirmasi';
@@ -590,7 +765,7 @@
             const clean = String(code || '').trim().toUpperCase();
             const found = window.dashboardRentals.find(r => r.booking_code.toUpperCase() === clean);
             if (!found) {
-                alert(`Kode booking "${clean}" tidak ditemukan.`);
+                notifyPopup('failed', 'Kode Tidak Ditemukan', `Kode booking "${clean}" tidak ditemukan di daftar transaksi.`);
                 return;
             }
             window.selectedRental = found;
@@ -666,8 +841,9 @@
             btn.innerText = 'Menyimpan...';
 
             try {
-                const res = await fetch(`/portal/transactions/${encodeURIComponent(rental.booking_code)}/confirm-payment`, {
+                const res = await fetch(`/api/admin/transactions/${encodeURIComponent(rental.booking_code)}/confirm-payment`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': window.TX_CSRF,
@@ -675,7 +851,7 @@
                 });
                 const data = await res.json();
                 if (!res.ok) {
-                    alert(data.message || 'Gagal mengonfirmasi pembayaran.');
+                    notifyPopup('failed', 'Konfirmasi Gagal', data.message || 'Gagal mengonfirmasi pembayaran.');
                     btn.disabled = false;
                     btn.innerText = 'Ya, Konfirmasi Sah';
                     return;
@@ -684,8 +860,9 @@
                 rental.is_paid = true;
                 RentalinUI.closeModal('confirmPaymentModal');
                 renderSelectedRentalPanel();
+                notifyPopup('success', 'Pembayaran Terkonfirmasi', `Pembayaran untuk nota ${rental.booking_code} telah dinyatakan sah.`);
             } catch (err) {
-                alert('Terjadi kesalahan jaringan.');
+                notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat memproses pembayaran.');
             } finally {
                 btn.innerText = 'Ya, Konfirmasi Sah';
             }
@@ -733,8 +910,9 @@
             submitBtn.innerText = 'Mengunggah...';
 
             try {
-                const res = await fetch(`/portal/transactions/${encodeURIComponent(rental.booking_code)}/confirm-pickup`, {
+                const res = await fetch(`/api/admin/transactions/${encodeURIComponent(rental.booking_code)}/confirm-pickup`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': window.TX_CSRF,
@@ -743,46 +921,64 @@
                 });
                 const data = await res.json();
                 if (!res.ok) {
-                    alert(data.message || 'Gagal mengonfirmasi pengambilan unit.');
+                    notifyPopup('failed', 'Gagal Konfirmasi', data.message || 'Gagal mengonfirmasi pengambilan unit.');
                     return;
                 }
 
+                const payload = data.data ?? data;
                 rental.is_picked_up = true;
-                rental.collateral_type = data.collateral_type || formData.get('collateral_type') || 'KTP Asli';
+                rental.collateral_type = payload.collateral_type || formData.get('collateral_type') || 'KTP Asli';
                 RentalinUI.closeModal('confirmPickupModal');
                 renderSelectedRentalPanel();
+                notifyPopup('success', 'Unit Berhasil Diambil', `Unit ${rental.vehicle_name} resmi diserahkan kepada ${rental.customer_name}.`);
             } catch (err) {
-                alert('Terjadi kesalahan jaringan saat mengunggah bukti jaminan.');
+                notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat mengunggah bukti jaminan.');
             } finally {
                 submitBtn.disabled = false;
                 submitBtn.innerText = 'Konfirmasi Unit Diambil';
             }
         }
 
-        async function submitConfirmReturn() {
+        function submitConfirmReturn() {
             const rental = window.selectedRental;
             if (!rental || !rental.is_picked_up || rental.is_completed) return;
-            if (!confirm(`Selesaikan sewa ${rental.booking_code} dan kembalikan unit ${rental.vehicle_name} ke stok tersedia?`)) return;
 
-            try {
-                const res = await fetch(`/portal/transactions/${encodeURIComponent(rental.booking_code)}/confirm-return`, {
-                    method: 'POST',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': window.TX_CSRF,
-                    },
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                    alert(data.message || 'Gagal menyelesaikan pengembalian unit.');
-                    return;
-                }
+            window.RentalinPopup?.confirm({
+                type: 'warning',
+                title: 'Selesaikan Penyewaan?',
+                message: `Selesaikan sewa ${rental.booking_code} dan kembalikan unit ${rental.vehicle_name} ke stok tersedia?`,
+                cancelText: 'Batal',
+                confirmText: 'Ya, Selesaikan',
+                confirmVariant: 'success',
+                onConfirm: async () => {
+                    const btnReturn = document.getElementById('btn-confirm-return');
+                    if (btnReturn) btnReturn.disabled = true;
 
-                rental.is_completed = true;
-                renderSelectedRentalPanel();
-            } catch (err) {
-                alert('Terjadi kesalahan jaringan.');
-            }
+                    try {
+                        const res = await fetch(`/api/admin/transactions/${encodeURIComponent(rental.booking_code)}/confirm-return`, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': window.TX_CSRF,
+                            },
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                            notifyPopup('failed', 'Gagal Menyelesaikan', data.message || 'Gagal menyelesaikan pengembalian unit.');
+                            return;
+                        }
+
+                        rental.is_completed = true;
+                        renderSelectedRentalPanel();
+                        notifyPopup('success', 'Sewa Selesai', `Unit ${rental.vehicle_name} telah dikembalikan dan kembali siap disewa.`);
+                    } catch (err) {
+                        notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat menyelesaikan transaksi.');
+                    } finally {
+                        if (btnReturn) btnReturn.disabled = false;
+                    }
+                },
+            });
         }
 
         function filterTransactionsTable(statusOverride) {
@@ -815,7 +1011,7 @@
             }
 
             if (typeof Html5Qrcode === 'undefined') {
-                alert('Library scanner kamera belum siap.');
+                notifyPopup('warning', 'Scanner Belum Siap', 'Library scanner kamera belum selesai dimuat.');
                 return;
             }
 
@@ -837,10 +1033,11 @@
             } catch (err) {
                 box.classList.add('hidden');
                 label.innerText = 'Buka Kamera Scan';
-                alert('Kamera tidak tersedia atau izin kamera ditolak browser.');
+                notifyPopup('failed', 'Akses Kamera Ditolak', 'Kamera tidak tersedia atau izin kamera ditolak oleh browser.');
             }
         }
 
         renderSelectedRentalPanel();
+        loadTransactionsFromApi();
     </script>
 @endsection
