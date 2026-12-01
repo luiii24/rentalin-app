@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class PublicApiController extends Controller
@@ -20,12 +21,15 @@ class PublicApiController extends Controller
         return $rawVehicles
             ->groupBy(fn ($v) => strtolower(trim((string) $v->name)))
             ->map(function (Collection $units) {
-                $availableUnits = $units->filter(fn ($u) => $u->status === 'tersedia');
+                $availableUnits = $units->filter(fn ($u) => $u->status === 'tersedia' && (int) $u->available_stock > 0);
                 $primaryUnit    = $availableUnits->first() ?? $units->first();
 
                 $unitWithImages = $units->first(fn ($u) => is_array($u->images) && count($u->images) > 0);
                 $images         = $unitWithImages ? $unitWithImages->images : [];
-                $imageUrls      = collect($images)->map(fn ($img) => str_starts_with($img, 'http') ? $img : asset('storage/' . $img))->values()->all();
+                $imageUrls      = collect($images)
+                    ->map(fn ($img) => str_starts_with($img, 'http') ? $img : asset('storage/' . $img))
+                    ->values()
+                    ->all();
 
                 $cleanSpec  = trim(explode(' | ', (string) ($primaryUnit->spec ?? ''))[0]);
                 $availCount = $availableUnits->count();
@@ -74,50 +78,146 @@ class PublicApiController extends Controller
 
     public function storeBooking(Request $request)
     {
-        $validated = $request->validate([
-            'vehicle_id'     => ['required', 'exists:vehicles,id'],
-            'customer_name'  => ['required', 'string', 'max:150'],
-            'customer_phone' => ['required', 'string', 'max:30'],
-            'pickup_date'    => ['required', 'date'],
-            'pickup_time'    => ['nullable', 'string', 'max:10'],
-            'duration_days'  => ['required', 'integer', 'min:1', 'max:365'],
-        ]);
+        // Normalisasi items apabila dikirim sebagai JSON string dari FormData
+        $rawItems = $request->input('items');
+        if (is_string($rawItems)) {
+            $decoded = json_decode($rawItems, true);
+            if (is_array($decoded)) {
+                $request->merge(['items' => $decoded]);
+                $rawItems = $decoded;
+            }
+        }
 
-        $pickupDateTime = Carbon::parse($validated['pickup_date']);
+        $isMultiItem = is_array($rawItems) && count($rawItems) > 0;
+
+        $rules = [
+            'customer_name'        => ['required', 'string', 'max:150'],
+            'customer_phone'       => ['required', 'string', 'max:30'],
+            'pickup_date'          => ['required', 'date'],
+            'pickup_time'          => ['nullable', 'string', 'max:10'],
+            'duration_days'        => ['nullable', 'integer', 'min:1', 'max:365'],
+        ];
+
+        if ($isMultiItem) {
+            $rules['items']                 = ['required', 'array', 'min:1'];
+            $rules['items.*.vehicle_id']    = ['required', 'integer', 'exists:vehicles,id'];
+            $rules['items.*.qty']           = ['nullable', 'integer', 'min:1', 'max:50'];
+            $rules['items.*.quantity']      = ['nullable', 'integer', 'min:1', 'max:50'];
+            $rules['items.*.duration_days'] = ['nullable', 'integer', 'min:1', 'max:365'];
+        } else {
+            $rules['vehicle_id']    = ['required', 'integer', 'exists:vehicles,id'];
+            $rules['duration_days'] = ['required', 'integer', 'min:1', 'max:365'];
+        }
+
+        $validated = $request->validate($rules);
+
+        $defaultDuration = (int) ($validated['duration_days'] ?? 1);
+        $pickupDateTime  = Carbon::parse($validated['pickup_date']);
         if (!empty($validated['pickup_time'])) {
             $pickupDateTime = Carbon::parse($validated['pickup_date'] . ' ' . $validated['pickup_time']);
         }
 
-        $rental = DB::transaction(function () use ($validated, $pickupDateTime) {
-            $requestedVehicle = Vehicle::findOrFail($validated['vehicle_id']);
+        // Susun daftar permintaan unit (mendukung single maupun multi-unit dari keranjang)
+        $requestedLines = [];
+        if ($isMultiItem) {
+            foreach ($validated['items'] as $row) {
+                $qty      = max(1, (int) ($row['qty'] ?? $row['quantity'] ?? 1));
+                $duration = max(1, (int) ($row['duration_days'] ?? $defaultDuration));
+                $requestedLines[] = [
+                    'vehicle_id'    => (int) $row['vehicle_id'],
+                    'qty'           => $qty,
+                    'duration_days' => $duration,
+                ];
+            }
+        } else {
+            $requestedLines[] = [
+                'vehicle_id'    => (int) $validated['vehicle_id'],
+                'qty'           => 1,
+                'duration_days' => max(1, $defaultDuration),
+            ];
+        }
 
-            $vehicle = Vehicle::where('id', $requestedVehicle->id)
-                ->where('status', 'tersedia')
-                ->lockForUpdate()
-                ->first();
+        $result = DB::transaction(function () use ($validated, $requestedLines, $pickupDateTime, $defaultDuration) {
+            $claimedVehicleIds = [];
+            $allocatedUnits    = [];
+            $grandTotal        = 0;
+            $maxDuration       = $defaultDuration;
 
-            if (!$vehicle) {
-                $vehicle = Vehicle::whereRaw('LOWER(TRIM(name)) = ?', [strtolower(trim($requestedVehicle->name))])
-                    ->where('status', 'tersedia')
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->first();
+            foreach ($requestedLines as $line) {
+                $referenceVehicle = Vehicle::find($line['vehicle_id']);
+                if (!$referenceVehicle) {
+                    return ['error' => 'Salah satu kendaraan tidak ditemukan.'];
+                }
+
+                $targetName = strtolower(trim((string) $referenceVehicle->name));
+                $neededQty  = $line['qty'];
+                $duration   = $line['duration_days'];
+                if ($duration > $maxDuration) {
+                    $maxDuration = $duration;
+                }
+
+                // Prioritaskan unit spesifik yang dipilih jika tersedia & belum diklaim
+                $pickedForLine = collect();
+
+                if (!in_array($referenceVehicle->id, $claimedVehicleIds, true)) {
+                    $exactUnit = Vehicle::where('id', $referenceVehicle->id)
+                        ->where('status', 'tersedia')
+                        ->where('available_stock', '>=', 1)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($exactUnit) {
+                        $pickedForLine->push($exactUnit);
+                        $claimedVehicleIds[] = $exactUnit->id;
+                    }
+                }
+
+                // Jika butuh lebih dari 1 unit (atau unit pertama sudah dipesan orang lain), ambil unit lain dengan model sama
+                $remainingNeeded = $neededQty - $pickedForLine->count();
+                if ($remainingNeeded > 0) {
+                    $additionalUnits = Vehicle::whereRaw('LOWER(TRIM(name)) = ?', [$targetName])
+                        ->where('status', 'tersedia')
+                        ->where('available_stock', '>=', 1)
+                        ->when(count($claimedVehicleIds) > 0, fn ($q) => $q->whereNotIn('id', $claimedVehicleIds))
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->take($remainingNeeded)
+                        ->get();
+
+                    foreach ($additionalUnits as $unit) {
+                        $pickedForLine->push($unit);
+                        $claimedVehicleIds[] = $unit->id;
+                    }
+                }
+
+                if ($pickedForLine->count() < $neededQty) {
+                    return [
+                        'error' => "Maaf, stok untuk armada \"{$referenceVehicle->name}\" tidak mencukupi (tersisa {$pickedForLine->count()} unit tersedia).",
+                    ];
+                }
+
+                foreach ($pickedForLine as $unit) {
+                    $subtotal    = (int) $unit->price_per_day * $duration;
+                    $grandTotal += $subtotal;
+
+                    $allocatedUnits[] = [
+                        'vehicle'       => $unit,
+                        'price_per_day' => (int) $unit->price_per_day,
+                        'duration_days' => $duration,
+                        'subtotal'      => $subtotal,
+                    ];
+                }
             }
 
-            if (!$vehicle || $vehicle->available_stock < 1) {
-                return null;
-            }
-
-            $durationDays = (int) $validated['duration_days'];
-            $totalPrice   = $vehicle->price_per_day * $durationDays;
+            $firstUnit = $allocatedUnits[0]['vehicle'];
 
             $rental = Rental::create([
-                'vehicle_id'     => $vehicle->id,
+                'vehicle_id'     => $firstUnit->id,
                 'customer_name'  => trim($validated['customer_name']),
                 'customer_phone' => trim($validated['customer_phone']),
                 'pickup_date'    => $pickupDateTime,
-                'duration_days'  => $durationDays,
-                'total_price'    => $totalPrice,
+                'duration_days'  => $maxDuration,
+                'total_price'    => $grandTotal,
                 'ktp_verified'   => false,
                 'status'         => 'pending',
             ]);
@@ -125,25 +225,79 @@ class PublicApiController extends Controller
             Payment::create([
                 'rental_id'      => $rental->id,
                 'payment_method' => 'QRIS',
-                'amount'         => $totalPrice,
+                'amount'         => $grandTotal,
                 'payment_status' => 'unpaid',
             ]);
 
-            $newStock = max(0, $vehicle->available_stock - 1);
-            $vehicle->update([
-                'available_stock' => $newStock,
-                'status'          => $newStock === 0 ? 'habis' : 'tersedia',
-            ]);
+            $hasRentalItemsTable = Schema::hasTable('rental_items');
+            $itemColumns         = $hasRentalItemsTable ? Schema::getColumnListing('rental_items') : [];
 
-            return $rental->load(['vehicle.category', 'payment']);
+            foreach ($allocatedUnits as $alloc) {
+                /** @var Vehicle $unit */
+                $unit = $alloc['vehicle'];
+
+                if ($hasRentalItemsTable) {
+                    $row = [
+                        'rental_id'  => $rental->id,
+                        'vehicle_id' => $unit->id,
+                    ];
+
+                    if (in_array('quantity', $itemColumns, true)) {
+                        $row['quantity'] = 1;
+                    }
+                    if (in_array('qty', $itemColumns, true)) {
+                        $row['qty'] = 1;
+                    }
+                    if (in_array('price_per_day', $itemColumns, true)) {
+                        $row['price_per_day'] = $alloc['price_per_day'];
+                    }
+                    if (in_array('daily_price', $itemColumns, true)) {
+                        $row['daily_price'] = $alloc['price_per_day'];
+                    }
+                    if (in_array('price', $itemColumns, true)) {
+                        $row['price'] = $alloc['price_per_day'];
+                    }
+                    if (in_array('duration_days', $itemColumns, true)) {
+                        $row['duration_days'] = $alloc['duration_days'];
+                    }
+                    if (in_array('subtotal', $itemColumns, true)) {
+                        $row['subtotal'] = $alloc['subtotal'];
+                    }
+                    if (in_array('total_price', $itemColumns, true)) {
+                        $row['total_price'] = $alloc['subtotal'];
+                    }
+                    if (in_array('created_at', $itemColumns, true)) {
+                        $row['created_at'] = now();
+                    }
+                    if (in_array('updated_at', $itemColumns, true)) {
+                        $row['updated_at'] = now();
+                    }
+
+                    DB::table('rental_items')->insert($row);
+                }
+
+                $newStock = max(0, (int) $unit->available_stock - 1);
+                $unit->update([
+                    'available_stock' => $newStock,
+                    'status'          => $newStock === 0 ? 'habis' : 'tersedia',
+                ]);
+            }
+
+            return [
+                'rental' => $rental->load(['vehicle.category', 'payment']),
+                'items'  => $this->buildRentalItemsPayload($rental),
+            ];
         });
 
-        if (!$rental) {
+        if (!empty($result['error'])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Maaf, seluruh unit untuk armada ini baru saja dipesan atau sedang tidak tersedia.',
+                'message' => $result['error'],
             ], 409);
         }
+
+        /** @var Rental $rental */
+        $rental = $result['rental'];
 
         return response()->json([
             'success'      => true,
@@ -151,12 +305,13 @@ class PublicApiController extends Controller
             'booking_code' => $rental->booking_code,
             'redirect_url' => route('booking.invoice', $rental->booking_code),
             'data'         => $rental,
+            'items'        => $result['items'],
         ], 201);
     }
 
     public function showBooking(string $query)
     {
-        $clean = trim($query);
+        $clean  = trim($query);
         $rental = Rental::with(['vehicle.category', 'payment'])
             ->where('booking_code', strtoupper($clean))
             ->orWhere('customer_phone', $clean)
@@ -192,10 +347,14 @@ class PublicApiController extends Controller
             ? (str_starts_with($proofRaw, 'http') ? $proofRaw : asset('storage/' . $proofRaw))
             : null;
 
+        $items = $this->buildRentalItemsPayload($rental);
+
         return response()->json([
             'success' => true,
             'data'    => [
                 'rental'              => $rental,
+                'items'               => $items,
+                'unit_count'          => count($items),
                 'payment_proof_url'   => $proofUrl,
                 'is_payment_rejected' => $isRejected,
                 'store_qris_url'      => $storeQrisUrl,
@@ -207,7 +366,7 @@ class PublicApiController extends Controller
     public function uploadPaymentProof(Request $request, string $code)
     {
         $cleanCode = strtoupper(trim($code));
-        $rental = Rental::with('payment')
+        $rental    = Rental::with('payment')
             ->where('booking_code', $cleanCode)
             ->first();
 
@@ -222,7 +381,8 @@ class PublicApiController extends Controller
             'payment_status' => 'unpaid',
         ]);
 
-        $isRejected = str_starts_with((string) $payment->payment_method, 'QRIS_REJECTED')
+        $rawMethod  = (string) ($payment->payment_method ?? '');
+        $isRejected = str_starts_with($rawMethod, 'QRIS_REJECTED')
             || $rental->status === 'cancelled'
             || $payment->payment_status === 'expired';
 
@@ -233,7 +393,10 @@ class PublicApiController extends Controller
             ], 403);
         }
 
-        if ($payment->payment_status === 'paid' || !empty($payment->proof_image)) {
+        $hasExistingProof = !empty($payment->proof_image)
+            || (str_contains($rawMethod, '|') && trim(explode('|', $rawMethod, 2)[1]) !== '');
+
+        if ($payment->payment_status === 'paid' || $hasExistingProof) {
             return response()->json([
                 'success' => false,
                 'message' => 'Bukti pembayaran sudah terkunci dan tidak dapat diubah lagi.',
@@ -255,5 +418,63 @@ class PublicApiController extends Controller
             'message'           => 'Bukti pembayaran berhasil diunggah. Menunggu konfirmasi admin.',
             'payment_proof_url' => asset('storage/' . $path),
         ]);
+    }
+
+    private function buildRentalItemsPayload(Rental $rental): array
+    {
+        if (Schema::hasTable('rental_items')) {
+            $rows = DB::table('rental_items')
+                ->where('rental_id', $rental->id)
+                ->orderBy('id')
+                ->get();
+
+            if ($rows->isNotEmpty()) {
+                $vehicles = Vehicle::with('category')
+                    ->whereIn('id', $rows->pluck('vehicle_id')->unique()->all())
+                    ->get()
+                    ->keyBy('id');
+
+                return $rows->map(function ($row) use ($vehicles, $rental) {
+                    $v         = $vehicles->get($row->vehicle_id);
+                    $qty       = max(1, (int) ($row->quantity ?? $row->qty ?? 1));
+                    $duration  = max(1, (int) ($row->duration_days ?? $rental->duration_days ?? 1));
+                    $unitPrice = (int) ($row->price_per_day ?? $row->daily_price ?? $row->price ?? $v?->price_per_day ?? 0);
+                    $subtotal  = (int) ($row->subtotal ?? $row->total_price ?? ($unitPrice * $duration * $qty));
+
+                    return [
+                        'id'            => (int) $row->id,
+                        'vehicle_id'    => (int) $row->vehicle_id,
+                        'vehicle_name'  => $v?->name ?? 'Unit Armada',
+                        'license_plate' => $v?->license_plate ?? '',
+                        'category_name' => $v?->category?->name ?? 'Unit',
+                        'quantity'      => $qty,
+                        'price_per_day' => $unitPrice,
+                        'duration_days' => $duration,
+                        'subtotal'      => $subtotal,
+                    ];
+                })->values()->all();
+            }
+        }
+
+        // Fallback untuk transaksi lama yang hanya menggunakan rentals.vehicle_id
+        $v = $rental->vehicle;
+        if (!$v) {
+            return [];
+        }
+
+        $duration  = max(1, (int) ($rental->duration_days ?? 1));
+        $unitPrice = (int) ($v->price_per_day ?? 0);
+
+        return [[
+            'id'            => 0,
+            'vehicle_id'    => (int) $v->id,
+            'vehicle_name'  => $v->name,
+            'license_plate' => $v->license_plate ?? '',
+            'category_name' => $v->category?->name ?? 'Unit',
+            'quantity'      => 1,
+            'price_per_day' => $unitPrice,
+            'duration_days' => $duration,
+            'subtotal'      => (int) ($rental->total_price ?: ($unitPrice * $duration)),
+        ]];
     }
 }

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Rentalin - Sewa Mobil & Motor Praktis')</title>
     @include('partials.theme-engine')
 </head>
@@ -16,7 +17,7 @@
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-4">
             <!-- Brand Logo -->
             <a href="{{ route('home') }}" class="flex items-center gap-2.5 group">
-                 <span class="material-symbols-rounded !text-[20px]">bath_public_large</span>
+                <span class="material-symbols-rounded !text-[20px]">bath_public_large</span>
                 <span class="font-extrabold text-lg sm:text-xl tracking-tight text-brand-ink">Rentalin</span>
             </a>
 
@@ -95,6 +96,7 @@
                 <span class="font-extrabold text-brand-ink">Rentalin</span>
                 <span>&copy; {{ date('Y') }} Sewa Kendaraan Praktis.</span>
             </div>
+        </div>
     </footer>
 
     <!-- MODAL CEK NOTA DIGITAL -->
@@ -111,7 +113,7 @@
                     </div>
                 </div>
                 <button type="button" onclick="closePublicModal('checkInvoiceModal')"
-                    class="w-8 h-8 rounded-full bg-brand-canvas text-gray-500 hover:text-brand-ink flex items-center justify-center transition">
+                    class="w-8 h-8 rounded-full bg-brand-canvas text-gray-500 hover:text-brand-ink flex items-center justify-center transition cursor-pointer">
                     <i class="bi bi-x-lg text-xs"></i>
                 </button>
             </div>
@@ -122,11 +124,176 @@
                     <input type="text" id="public-invoice-code" required placeholder="Contoh: RNTL-DEMO01"
                         class="w-full rounded-2xl px-4 py-3 font-mono text-xs font-bold uppercase">
                 </div>
-                <button type="submit" class="w-full py-3.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold shadow-xs transition-all">
+                <button type="submit" class="w-full py-3.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold shadow-xs transition-all cursor-pointer">
                     Buka Nota Sekarang
                 </button>
             </form>
         </div>
+    </div>
+
+    <!-- MODAL CHECKOUT KERANJANG MULTI-ARMADA (DISESUAIKAN DENGAN MODAL LENGKAPI PESANAN) -->
+    <div id="cartCheckoutModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100">
+            <div class="p-5 sm:p-6 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white z-10">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-extrabold text-brand-ink">Lengkapi Pesanan</h2>
+                    <p class="text-[11px] text-gray-500">Satu kode booking &amp; QRIS untuk seluruh unit pilihan</p>
+                </div>
+                <button type="button" onclick="closePublicModal('cartCheckoutModal')"
+                    class="w-8 h-8 rounded-full bg-brand-canvas text-gray-500 hover:text-brand-ink flex items-center justify-center cursor-pointer">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <form id="cartCheckoutForm" onsubmit="submitCartCheckout(event)" class="p-5 sm:p-6">
+                <div id="cart-checkout-error" class="hidden mb-4 p-3.5 rounded-2xl bg-brand-pinkSoft text-brand-pink text-xs font-bold"></div>
+
+                <!-- Ringkasan Unit -->
+                <div class="bg-brand-yellowSoft border border-brand-yellow/50 p-4 rounded-2xl mb-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-brand-ink/70">Daftar Unit Disewa</span>
+                        <span id="cart-checkout-unit-badge" class="px-2.5 py-0.5 rounded-full bg-brand-pink text-white text-[10px] font-extrabold">0 Unit</span>
+                    </div>
+                    <div id="cart-checkout-summary-list" class="space-y-1.5 text-xs"></div>
+                </div>
+
+                <div class="space-y-4 mb-5">
+                    <div>
+                        <label class="block text-xs font-extrabold text-brand-ink mb-1.5">Nama Lengkap (Sesuai KTP)</label>
+                        <input type="text" id="cart-customer-name" required
+                            class="w-full border border-gray-200 rounded-2xl px-4 py-3 text-xs font-semibold focus:outline-none focus:border-brand-pink"
+                            placeholder="Contoh: Budi Santoso">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-extrabold text-brand-ink mb-1.5">Nomor WhatsApp</label>
+                        <input type="tel" id="cart-customer-phone" required
+                            class="w-full border border-gray-200 rounded-2xl px-4 py-3 text-xs font-semibold focus:outline-none focus:border-brand-pink"
+                            placeholder="0812xxxxxxxx">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <x-datepicker
+                            name="pickup_date"
+                            id="cart-pickup-date"
+                            label="Tgl Pengambilan"
+                            :value="date('Y-m-d')"
+                            :min="date('Y-m-d')"
+                        />
+                        <x-select
+                            name="duration_days"
+                            id="cart-duration-select"
+                            label="Durasi Sewa"
+                            :options="[
+                                '1' => '1 Hari',
+                                '2' => '2 Hari',
+                                '3' => '3 Hari',
+                                '5' => '5 Hari',
+                                '7' => '7 Hari',
+                                'custom' => 'Custom Hari...',
+                            ]"
+                            selected="1"
+                            onchange="handleCartDurationChange"
+                        />
+                    </div>
+
+                    <!-- INPUT DURASI CUSTOM (MUNCUL SAAT PILIH CUSTOM HARI) -->
+                    <div id="cart-custom-duration-wrap" class="hidden">
+                        <label class="block text-xs font-extrabold text-brand-ink mb-1.5">Jumlah Hari Sewa (Custom)</label>
+                        <div class="relative">
+                            <input type="number" id="cart-custom-duration-input" min="1" max="365" value="1"
+                                oninput="recalculateCartCheckoutTotal()"
+                                class="w-full border border-gray-200 rounded-2xl px-4 py-3 pr-14 text-xs font-extrabold focus:outline-none focus:border-brand-pink"
+                                placeholder="Masukkan jumlah hari">
+                            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">Hari</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-brand-canvas rounded-2xl p-4 mb-5 flex justify-between items-center">
+                    <div>
+                        <span class="text-xs font-semibold text-gray-600 block">Estimasi Total Bayar (QRIS):</span>
+                        <span id="cart-checkout-formula" class="text-[11px] text-gray-400">Rp 0 /hari × 1 hari</span>
+                    </div>
+                    <span id="cart-checkout-grand-total" class="text-base sm:text-lg font-extrabold text-brand-ink">Rp 0</span>
+                </div>
+
+                <label class="flex items-start gap-3 mb-6 cursor-pointer">
+                    <input type="checkbox" required class="mt-0.5 w-4 h-4 accent-brand-pink border-gray-300 rounded">
+                    <span class="text-xs text-gray-500 leading-relaxed">
+                        Saya bersedia menitipkan <strong>KTP Asli</strong> saat pengambilan unit dan menyelesaikan pembayaran QRIS pada nota digital.
+                    </span>
+                </label>
+
+                <button type="submit" id="btn-submit-cart-checkout"
+                    class="w-full bg-brand-pink hover:bg-brand-pinkHover text-white rounded-full py-3.5 text-sm font-bold shadow-sm transition cursor-pointer">
+                    Buat Nota Digital &amp; QRIS
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFIKASI KERANJANG -->
+    <div id="cart-mini-toast"
+         class="fixed top-20 right-5 z-[60] max-w-xs bg-[#1E1E1E] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl opacity-0 -translate-y-2 pointer-events-none transition-all duration-300 flex items-center gap-2.5">
+        <span class="material-symbols-rounded !text-[18px] text-brand-yellow">shopping_cart</span>
+        <span id="cart-mini-toast-text">Unit ditambahkan ke keranjang</span>
+    </div>
+
+    <!-- WIDGET KERANJANG SEWA MENGAMBANG (DRAGGABLE + ANIMASI POPUP) -->
+    <div id="cart-floating-widget" class="fixed bottom-20 right-5 z-40 w-12 h-12 select-none">
+        <div id="cart-popup-box"
+            class="absolute bottom-16 right-0 w-80 bg-white rounded-3xl shadow-2xl p-4 origin-bottom-right transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] opacity-0 scale-75 translate-y-2 pointer-events-none invisible border border-gray-100/80 dark:border-white/10">
+            <div class="flex items-center justify-between pb-2.5 mb-2.5 border-b border-gray-100 dark:border-white/10">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-xl bg-brand-yellowSoft text-brand-ink flex items-center justify-center">
+                        <span class="material-symbols-rounded !text-[16px]">shopping_cart</span>
+                    </span>
+                    <div>
+                        <span class="text-xs font-extrabold text-brand-ink block leading-tight">Keranjang Sewa</span>
+                        <span id="cart-popup-subtitle" class="text-[10px] text-gray-400">0 unit dipilih</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button type="button" id="btn-clear-cart" onclick="RentalinCart.clear()"
+                        class="hidden px-2.5 py-1 rounded-full bg-brand-canvas hover:opacity-80 text-[10px] font-extrabold text-gray-500 transition cursor-pointer">
+                        Kosongkan
+                    </button>
+                    <button type="button" onclick="toggleCartPopup(false)"
+                        class="w-6 h-6 rounded-full hover:bg-brand-canvas text-gray-400 hover:text-brand-ink flex items-center justify-center transition cursor-pointer">
+                        <i class="bi bi-x-lg text-[11px]"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="cart-items-container" class="max-h-60 overflow-y-auto space-y-2 pr-0.5">
+                <p class="text-[11px] text-gray-400 text-center py-6 leading-relaxed">
+                    Keranjang masih kosong.<br>Tekan tombol ikon keranjang pada kartu armada untuk menambah unit.
+                </p>
+            </div>
+
+            <div id="cart-popup-footer" class="hidden pt-3 mt-3 border-t border-gray-100 dark:border-white/10">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-[11px] font-bold text-gray-400">Estimasi / Hari</span>
+                    <span id="cart-popup-daily-total" class="text-sm font-extrabold text-brand-ink">Rp 0</span>
+                </div>
+                <button type="button" onclick="openCartCheckoutModal()"
+                    class="w-full py-2.5 px-4 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer">
+                    <span>Checkout Semua Unit</span>
+                    <i class="bi bi-arrow-right"></i>
+                </button>
+            </div>
+        </div>
+
+        <button type="button" id="cart-toggle-btn" title="Keranjang Sewa (Geser untuk memindahkan)" aria-label="Keranjang Sewa"
+            class="relative w-12 h-12 rounded-full bg-brand-yellow hover:opacity-95 text-[#1E1E1E] shadow-lg flex items-center justify-center text-lg transition-all duration-200 cursor-grab active:cursor-grabbing touch-none focus:outline-none">
+            <span id="cart-icon-bag" class="material-symbols-rounded absolute transition-all duration-300 opacity-100 rotate-0 scale-100">shopping_cart</span>
+            <i id="cart-icon-close" class="bi bi-x-lg text-base absolute transition-all duration-300 opacity-0 -rotate-90 scale-50"></i>
+            <span id="cart-badge-count"
+                  class="hidden absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-pink text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                0
+            </span>
+        </button>
     </div>
 
     <!-- WIDGET BANTUAN CS 24/7 (DRAGGABLE + ANIMASI POPUP) -->
@@ -217,16 +384,18 @@
             window.location.href = `/nota/${encodeURIComponent(code)}`;
         }
 
+        // ================= FLOATING POPUP POSITION & DRAG ENGINE =================
         let isCsPopupOpen = false;
+        let isCartPopupOpen = false;
 
-        function updateCsPopupPosition() {
-            const widget = document.getElementById('cs-floating-widget');
-            const box = document.getElementById('cs-popup-box');
+        function updateFloatingBoxPosition(widgetId, boxId) {
+            const widget = document.getElementById(widgetId);
+            const box = document.getElementById(boxId);
             if (!widget || !box) return;
 
             const rect = widget.getBoundingClientRect();
             const openRight = rect.left < window.innerWidth / 2;
-            const openDown = rect.top < 240;
+            const openDown = rect.top < 260;
 
             box.classList.toggle('left-0', openRight);
             box.classList.toggle('right-0', !openRight);
@@ -247,9 +416,10 @@
             if (!box) return;
 
             isCsPopupOpen = typeof forceState === 'boolean' ? forceState : !isCsPopupOpen;
+            if (isCsPopupOpen && isCartPopupOpen) toggleCartPopup(false);
 
             if (isCsPopupOpen) {
-                updateCsPopupPosition();
+                updateFloatingBoxPosition('cs-floating-widget', 'cs-popup-box');
                 box.classList.remove('opacity-0', 'scale-75', 'translate-y-2', 'pointer-events-none', 'invisible');
                 box.classList.add('opacity-100', 'scale-100', 'translate-y-0', 'pointer-events-auto', 'visible');
 
@@ -268,9 +438,38 @@
             }
         }
 
-        (function initDraggableCsWidget() {
-            const widget = document.getElementById('cs-floating-widget');
-            const btn = document.getElementById('cs-toggle-btn');
+        function toggleCartPopup(forceState) {
+            const box = document.getElementById('cart-popup-box');
+            const iconBag = document.getElementById('cart-icon-bag');
+            const iconClose = document.getElementById('cart-icon-close');
+            if (!box) return;
+
+            isCartPopupOpen = typeof forceState === 'boolean' ? forceState : !isCartPopupOpen;
+            if (isCartPopupOpen && isCsPopupOpen) toggleCpPopup(false);
+
+            if (isCartPopupOpen) {
+                updateFloatingBoxPosition('cart-floating-widget', 'cart-popup-box');
+                box.classList.remove('opacity-0', 'scale-75', 'translate-y-2', 'pointer-events-none', 'invisible');
+                box.classList.add('opacity-100', 'scale-100', 'translate-y-0', 'pointer-events-auto', 'visible');
+
+                iconBag?.classList.add('opacity-0', 'rotate-90', 'scale-50');
+                iconBag?.classList.remove('opacity-100', 'rotate-0', 'scale-100');
+                iconClose?.classList.remove('opacity-0', '-rotate-90', 'scale-50');
+                iconClose?.classList.add('opacity-100', 'rotate-0', 'scale-100');
+            } else {
+                box.classList.add('opacity-0', 'scale-75', 'translate-y-2', 'pointer-events-none', 'invisible');
+                box.classList.remove('opacity-100', 'scale-100', 'translate-y-0', 'pointer-events-auto', 'visible');
+
+                iconBag?.classList.remove('opacity-0', 'rotate-90', 'scale-50');
+                iconBag?.classList.add('opacity-100', 'rotate-0', 'scale-100');
+                iconClose?.classList.add('opacity-0', '-rotate-90', 'scale-50');
+                iconClose?.classList.remove('opacity-100', 'rotate-0', 'scale-100');
+            }
+        }
+
+        function initDraggableFloatingWidget(widgetId, btnId, boxId, getIsOpen, onToggle) {
+            const widget = document.getElementById(widgetId);
+            const btn = document.getElementById(btnId);
             if (!widget || !btn) return;
 
             let isPointerDown = false;
@@ -315,7 +514,7 @@
                     widget.style.right = 'auto';
                     widget.style.bottom = 'auto';
 
-                    if (isCsPopupOpen) updateCsPopupPosition();
+                    if (getIsOpen()) updateFloatingBoxPosition(widgetId, boxId);
                 }
             });
 
@@ -328,7 +527,7 @@
                 }
 
                 if (!hasDragged) {
-                    toggleCpPopup();
+                    onToggle();
                 }
             };
 
@@ -343,7 +542,318 @@
                 widget.style.left = Math.min(Math.max(pad, parseFloat(widget.style.left)), maxLeft) + 'px';
                 widget.style.top = Math.min(Math.max(pad, parseFloat(widget.style.top)), maxTop) + 'px';
             });
-        })();
+        }
+
+        initDraggableFloatingWidget('cs-floating-widget', 'cs-toggle-btn', 'cs-popup-box', () => isCsPopupOpen, () => toggleCpPopup());
+        initDraggableFloatingWidget('cart-floating-widget', 'cart-toggle-btn', 'cart-popup-box', () => isCartPopupOpen, () => toggleCartPopup());
+
+        // ================= ENGINE KERANJANG MULTI-ARMADA =================
+        let cartToastTimer = null;
+        function showCartToast(msg) {
+            const toast = document.getElementById('cart-mini-toast');
+            const textEl = document.getElementById('cart-mini-toast-text');
+            if (!toast || !textEl) return;
+            textEl.innerText = msg;
+            toast.classList.remove('opacity-0', '-translate-y-2', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(cartToastTimer);
+            cartToastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2400);
+        }
+
+        function escPublicHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        window.RentalinCart = {
+            STORAGE_KEY: 'rentalin_booking_cart_v1',
+
+            getItems() {
+                try {
+                    const raw = localStorage.getItem(this.STORAGE_KEY);
+                    const parsed = JSON.parse(raw || '[]');
+                    return Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    return [];
+                }
+            },
+
+            saveItems(items) {
+                localStorage.setItem(this.STORAGE_KEY, JSON.stringify(items));
+                this.renderUI();
+                window.dispatchEvent(new CustomEvent('rentalin:cart-updated', { detail: { items } }));
+            },
+
+            add(vehicle) {
+                if (!vehicle || !vehicle.id) return;
+                const maxStock = Math.max(1, Number(vehicle.max_stock ?? vehicle.available_stock ?? 1));
+                const items = this.getItems();
+                const idx = items.findIndex(i => Number(i.vehicle_id) === Number(vehicle.id));
+
+                if (idx >= 0) {
+                    if (items[idx].qty >= maxStock) {
+                        showCartToast(`Stok maksimal ${vehicle.name} (${maxStock} unit) sudah dipilih.`);
+                        return;
+                    }
+                    items[idx].qty += 1;
+                    items[idx].max_stock = maxStock;
+                } else {
+                    items.push({
+                        vehicle_id: Number(vehicle.id),
+                        name: String(vehicle.name || 'Unit Armada'),
+                        price_per_day: Number(vehicle.price_per_day || 0),
+                        max_stock: maxStock,
+                        qty: 1,
+                    });
+                }
+
+                this.saveItems(items);
+                showCartToast(`${vehicle.name} masuk keranjang`);
+            },
+
+            updateQty(vehicleId, delta) {
+                const items = this.getItems();
+                const idx = items.findIndex(i => Number(i.vehicle_id) === Number(vehicleId));
+                if (idx < 0) return;
+
+                const nextQty = items[idx].qty + Number(delta);
+                if (nextQty <= 0) {
+                    items.splice(idx, 1);
+                } else if (nextQty > items[idx].max_stock) {
+                    showCartToast(`Maksimal ${items[idx].max_stock} unit tersedia.`);
+                    return;
+                } else {
+                    items[idx].qty = nextQty;
+                }
+                this.saveItems(items);
+            },
+
+            remove(vehicleId) {
+                const items = this.getItems().filter(i => Number(i.vehicle_id) !== Number(vehicleId));
+                this.saveItems(items);
+            },
+
+            clear() {
+                this.saveItems([]);
+            },
+
+            getTotalUnits() {
+                return this.getItems().reduce((sum, item) => sum + Number(item.qty || 0), 0);
+            },
+
+            getDailyTotal() {
+                return this.getItems().reduce((sum, item) => sum + (Number(item.price_per_day || 0) * Number(item.qty || 0)), 0);
+            },
+
+            renderUI() {
+                const items = this.getItems();
+                const totalUnits = this.getTotalUnits();
+                const dailyTotal = this.getDailyTotal();
+
+                const badgeEl = document.getElementById('cart-badge-count');
+                const subEl = document.getElementById('cart-popup-subtitle');
+                const clearBtn = document.getElementById('btn-clear-cart');
+                const container = document.getElementById('cart-items-container');
+                const footer = document.getElementById('cart-popup-footer');
+                const dailyEl = document.getElementById('cart-popup-daily-total');
+
+                if (badgeEl) {
+                    badgeEl.innerText = totalUnits;
+                    badgeEl.classList.toggle('hidden', totalUnits === 0);
+                }
+                if (subEl) {
+                    subEl.innerText = `${totalUnits} unit dipilih`;
+                }
+                if (clearBtn) {
+                    clearBtn.classList.toggle('hidden', items.length === 0);
+                }
+                if (dailyEl) {
+                    dailyEl.innerText = 'Rp ' + dailyTotal.toLocaleString('id-ID');
+                }
+                if (footer) {
+                    footer.classList.toggle('hidden', items.length === 0);
+                }
+
+                if (!container) return;
+                if (items.length === 0) {
+                    container.innerHTML = `
+                        <p class="text-[11px] text-gray-400 text-center py-6 leading-relaxed">
+                            Keranjang masih kosong.<br>Tekan tombol ikon keranjang pada kartu armada untuk menambah unit.
+                        </p>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = items.map(item => `
+                    <div class="bg-brand-canvas rounded-2xl p-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-xs font-extrabold text-brand-ink truncate">${escPublicHtml(item.name)}</p>
+                            <p class="text-[10px] font-bold text-gray-400">Rp ${Number(item.price_per_day).toLocaleString('id-ID')} /hari</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button" onclick="RentalinCart.updateQty(${item.vehicle_id}, -1)"
+                                class="w-6 h-6 rounded-full bg-white hover:bg-brand-pink hover:text-white text-brand-ink text-xs font-extrabold flex items-center justify-center transition cursor-pointer">
+                                -
+                            </button>
+                            <span class="w-5 text-center text-xs font-extrabold text-brand-ink">${item.qty}</span>
+                            <button type="button" onclick="RentalinCart.updateQty(${item.vehicle_id}, 1)"
+                                class="w-6 h-6 rounded-full bg-white hover:bg-brand-pink hover:text-white text-brand-ink text-xs font-extrabold flex items-center justify-center transition cursor-pointer">
+                                +
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        };
+
+        function getCartSelectedDurationDays() {
+            const rawVal = document.getElementById('cart-duration-select')?.value || '1';
+            if (rawVal === 'custom') {
+                const customInput = document.getElementById('cart-custom-duration-input');
+                return Math.max(1, parseInt(customInput?.value || '1', 10) || 1);
+            }
+            return Math.max(1, parseInt(rawVal, 10) || 1);
+        }
+
+        function handleCartDurationChange(val) {
+            const customWrap = document.getElementById('cart-custom-duration-wrap');
+            const customInput = document.getElementById('cart-custom-duration-input');
+            if (val === 'custom') {
+                customWrap?.classList.remove('hidden');
+                if (customInput) {
+                    if (!customInput.value || parseInt(customInput.value, 10) < 1) {
+                        customInput.value = '1';
+                    }
+                    customInput.focus();
+                }
+            } else {
+                customWrap?.classList.add('hidden');
+            }
+            recalculateCartCheckoutTotal();
+        }
+
+        function openCartCheckoutModal() {
+            const items = RentalinCart.getItems();
+            if (items.length === 0) return;
+
+            toggleCartPopup(false);
+            document.getElementById('cart-checkout-error')?.classList.add('hidden');
+
+            const summaryList = document.getElementById('cart-checkout-summary-list');
+            const unitBadge = document.getElementById('cart-checkout-unit-badge');
+
+            if (unitBadge) {
+                unitBadge.innerText = `${RentalinCart.getTotalUnits()} Unit`;
+            }
+
+            if (summaryList) {
+                summaryList.innerHTML = items.map(item => `
+                    <div class="flex items-center justify-between py-1 border-b border-brand-yellow/40 last:border-b-0">
+                        <span class="font-bold text-brand-ink">${escPublicHtml(item.name)} <span class="text-brand-pink font-extrabold">×${item.qty}</span></span>
+                        <span class="font-extrabold text-brand-ink">Rp ${(item.price_per_day * item.qty).toLocaleString('id-ID')}/hari</span>
+                    </div>
+                `).join('');
+            }
+
+            const dateInput = document.getElementById('cart-pickup-date');
+            if (dateInput && !dateInput.value) {
+                window.RentalinUI?.setDateValue('cart-pickup-date', "{{ date('Y-m-d') }}");
+            }
+
+            window.RentalinUI?.setSelectValue('cart-duration-select', '1');
+            document.getElementById('cart-custom-duration-wrap')?.classList.add('hidden');
+            const customInput = document.getElementById('cart-custom-duration-input');
+            if (customInput) customInput.value = '1';
+
+            recalculateCartCheckoutTotal();
+            openPublicModal('cartCheckoutModal');
+        }
+
+        function recalculateCartCheckoutTotal() {
+            const days = getCartSelectedDurationDays();
+            const daily = RentalinCart.getDailyTotal();
+            const grandTotal = daily * days;
+
+            const formulaEl = document.getElementById('cart-checkout-formula');
+            const totalEl = document.getElementById('cart-checkout-grand-total');
+            if (formulaEl) formulaEl.innerText = `Rp ${daily.toLocaleString('id-ID')} /hari × ${days} hari`;
+            if (totalEl) totalEl.innerText = `Rp ${grandTotal.toLocaleString('id-ID')}`;
+        }
+
+        async function submitCartCheckout(e) {
+            e.preventDefault();
+            const items = RentalinCart.getItems();
+            if (items.length === 0) return;
+
+            const btn = document.getElementById('btn-submit-cart-checkout');
+            const errBox = document.getElementById('cart-checkout-error');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+            const payload = {
+                customer_name: document.getElementById('cart-customer-name').value.trim(),
+                customer_phone: document.getElementById('cart-customer-phone').value.trim(),
+                pickup_date: document.getElementById('cart-pickup-date').value,
+                duration_days: getCartSelectedDurationDays(),
+                items: items.map(i => ({
+                    vehicle_id: i.vehicle_id,
+                    qty: i.qty,
+                })),
+            };
+
+            errBox?.classList.add('hidden');
+            btn.disabled = true;
+            btn.innerText = 'Memproses Nota...';
+
+            try {
+                const res = await fetch('/api/bookings', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                    body: JSON.stringify(payload),
+                });
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    const firstErr = json.errors ? Object.values(json.errors)[0]?.[0] : null;
+                    const errMsg = firstErr || json.message || 'Gagal membuat pesanan keranjang.';
+                    if (errBox) {
+                        errBox.innerText = errMsg;
+                        errBox.classList.remove('hidden');
+                    } else {
+                        showCartToast(errMsg);
+                    }
+                    btn.disabled = false;
+                    btn.innerText = 'Buat Nota Digital & QRIS';
+                    return;
+                }
+
+                const data = json.data ?? json;
+                const bookingCode = data.booking_code || data.rental?.booking_code;
+                RentalinCart.clear();
+                closePublicModal('cartCheckoutModal');
+
+                if (bookingCode) {
+                    window.location.href = json.redirect_url || `/nota/${encodeURIComponent(bookingCode)}`;
+                }
+            } catch (err) {
+                if (errBox) {
+                    errBox.innerText = 'Kesalahan jaringan saat memproses checkout.';
+                    errBox.classList.remove('hidden');
+                } else {
+                    showCartToast('Kesalahan jaringan saat memproses checkout.');
+                }
+                btn.disabled = false;
+                btn.innerText = 'Buat Nota Digital & QRIS';
+            }
+        }
 
         window.RentalinUI = {
             monthShort: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
@@ -595,6 +1105,7 @@
                     mainEl.innerHTML = newMain.innerHTML;
 
                     RentalinUI.initAll();
+                    RentalinCart.renderUI();
 
                     mainEl.querySelectorAll('script').forEach(oldScript => {
                         const s = document.createElement('script');
@@ -638,6 +1149,7 @@
         window.addEventListener('popstate', () => navigatePublicSpa(window.location.href, false));
 
         RentalinUI.initAll();
+        RentalinCart.renderUI();
     </script>
 </body>
 </html>

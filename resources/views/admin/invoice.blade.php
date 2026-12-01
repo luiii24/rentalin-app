@@ -115,36 +115,53 @@
             </div>
         </div>
 
-        <!-- RINCIAN PENYEWAAN -->
-        <div class="bg-brand-canvas rounded-2xl p-4 sm:p-5 space-y-3">
-            <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                Rincian Penyewaan
-            </p>
+        <!-- RINCIAN PENYEWAAN & DAFTAR KENDARAAN -->
+        <div class="bg-brand-canvas rounded-2xl p-4 sm:p-5 space-y-4">
+            <div>
+                <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 mb-3">
+                    Rincian Penyewaan
+                </p>
 
-            <div class="space-y-2.5 text-xs">
-                <div class="flex items-center justify-between gap-4">
-                    <span class="text-gray-500 font-medium">Penyewa</span>
-                    <span id="inv-customer-name" class="font-extrabold text-brand-ink text-right">-</span>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                    <span class="text-gray-500 font-medium">No. WhatsApp</span>
-                    <span id="inv-customer-phone" class="font-bold text-brand-ink text-right">-</span>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                    <span class="text-gray-500 font-medium">Kendaraan</span>
-                    <span id="inv-vehicle-name" class="font-extrabold text-brand-ink text-right">-</span>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                    <span class="text-gray-500 font-medium">Tgl Ambil</span>
-                    <span id="inv-pickup-date" class="font-bold text-brand-ink text-right">-</span>
-                </div>
-                <div class="flex items-center justify-between gap-4">
-                    <span class="text-gray-500 font-medium">Durasi Sewa</span>
-                    <span id="inv-duration-days" class="font-bold text-brand-ink text-right">-</span>
+                <div class="space-y-2.5 text-xs">
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-gray-500 font-medium">Penyewa</span>
+                        <span id="inv-customer-name" class="font-extrabold text-brand-ink text-right">-</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-gray-500 font-medium">No. WhatsApp</span>
+                        <span id="inv-customer-phone" class="font-bold text-brand-ink text-right">-</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-gray-500 font-medium">Tgl Ambil</span>
+                        <span id="inv-pickup-date" class="font-bold text-brand-ink text-right">-</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-gray-500 font-medium">Durasi Sewa</span>
+                        <span id="inv-duration-days" class="font-bold text-brand-ink text-right">-</span>
+                    </div>
                 </div>
             </div>
 
-            <div class="pt-3 mt-1 border-t border-dashed !border-gray-300/70 dark:!border-white/10 keep-border flex items-center justify-between">
+            <!-- DAFTAR UNIT KENDARAAN DISEWA -->
+            <div class="pt-3 border-t border-dashed !border-gray-300/70 dark:!border-white/10 keep-border">
+                <div class="flex items-center justify-between mb-2.5">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                        Daftar Kendaraan Disewa
+                    </span>
+                    <span id="inv-unit-count-badge"
+                        class="text-[10px] font-extrabold bg-brand-pinkSoft text-brand-pink px-2.5 py-0.5 rounded-full">
+                        1 Unit
+                    </span>
+                </div>
+
+                <div id="inv-vehicle-items-list" class="space-y-2">
+                    <div class="bg-white rounded-xl p-3 text-xs text-gray-400 text-center">
+                        Memuat rincian kendaraan...
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-dashed !border-gray-300/70 dark:!border-white/10 keep-border flex items-center justify-between">
                 <span class="text-xs font-extrabold text-brand-ink">Total Tagihan</span>
                 <span id="inv-total-amount" class="text-base sm:text-lg font-extrabold text-brand-ink">
                     Rp 0
@@ -198,8 +215,8 @@
         </div>
     </div>
 
-    <!-- POP-UP KONFIRMASI SAAT BARU MEMBUKA NOTA -->
-    <div id="invoiceNoticeModal" class="no-print fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <!-- POP-UP KONFIRMASI SAAT NOTA MASIH MENUNGGU PEMBAYARAN -->
+    <div id="invoiceNoticeModal" class="no-print hidden fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-sm p-6 text-center shadow-2xl">
             <div class="w-12 h-12 rounded-2xl bg-brand-pinkSoft text-brand-pink flex items-center justify-center text-xl mx-auto mb-3.5">
                 <i class="bi bi-info-circle-fill"></i>
@@ -229,6 +246,12 @@
         let invoiceBookingCode = @json($bookingCode);
         let invoiceTotalAmount = 0;
         let isProofLocked      = false;
+
+        function escapeInvoiceHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
 
         function closeInvoiceNoticeModal() {
             const modal = document.getElementById('invoiceNoticeModal');
@@ -296,6 +319,71 @@
             return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
         }
 
+        function renderInvoiceVehicleItems(items, fallbackRental) {
+            const listEl = document.getElementById('inv-vehicle-items-list');
+            const badgeEl = document.getElementById('inv-unit-count-badge');
+            if (!listEl) return;
+
+            let normalized = Array.isArray(items) && items.length > 0 ? items : [];
+            if (normalized.length === 0 && fallbackRental?.vehicle) {
+                const v = fallbackRental.vehicle;
+                const dur = Number(fallbackRental.duration_days || 1) || 1;
+                const price = Number(v.price_per_day || 0);
+                normalized = [{
+                    vehicle_name: v.name || 'Unit Armada',
+                    license_plate: v.license_plate || '',
+                    category_name: v.category?.name || 'Unit',
+                    price_per_day: price,
+                    duration_days: dur,
+                    subtotal: Number(fallbackRental.total_price || (price * dur)),
+                }];
+            }
+
+            const totalUnits = normalized.reduce((acc, it) => acc + (Number(it.quantity || 1) || 1), 0);
+            if (badgeEl) {
+                badgeEl.innerText = `${totalUnits} Unit`;
+            }
+
+            if (normalized.length === 0) {
+                listEl.innerHTML = `<div class="bg-white rounded-xl p-3 text-xs text-gray-400 text-center">Data unit tidak tersedia</div>`;
+                return;
+            }
+
+            listEl.innerHTML = normalized.map((item, idx) => {
+                const name = escapeInvoiceHtml(item.vehicle_name || 'Unit Armada');
+                const plate = item.license_plate ? escapeInvoiceHtml(item.license_plate) : '';
+                const category = item.category_name ? escapeInvoiceHtml(item.category_name) : '';
+                const dur = Number(item.duration_days || fallbackRental?.duration_days || 1) || 1;
+                const dailyPrice = Number(item.price_per_day || 0);
+                const subtotal = Number(item.subtotal || (dailyPrice * dur));
+
+                return `
+                    <div class="bg-white rounded-xl p-3 flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-brand-canvas text-[10px] font-extrabold text-brand-ink">
+                                    ${idx + 1}
+                                </span>
+                                <p class="text-xs font-extrabold text-brand-ink truncate">${name}</p>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                                ${plate ? `<span class="font-mono text-[10px] font-bold bg-brand-canvas text-brand-ink px-2 py-0.5 rounded-md">${plate}</span>` : ''}
+                                ${category ? `<span class="text-[10px] font-semibold text-gray-400">${category}</span>` : ''}
+                            </div>
+                            <p class="text-[11px] text-gray-500 mt-1">
+                                Rp ${dailyPrice.toLocaleString('id-ID')} &times; ${dur} hari
+                            </p>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <span class="text-xs font-extrabold text-brand-ink">
+                                Rp ${subtotal.toLocaleString('id-ID')}
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
         async function loadInvoiceFromApi() {
             renderBarcodeSvg(invoiceBookingCode);
 
@@ -311,6 +399,7 @@
                 }
 
                 const rental   = json.data.rental;
+                const items    = json.data.items || [];
                 const proofUrl = json.data.payment_proof_url;
                 const qrisUrl  = json.data.store_qris_url;
 
@@ -320,12 +409,10 @@
                 document.getElementById('inv-booking-code').innerText = invoiceBookingCode;
                 document.getElementById('inv-customer-name').innerText = rental.customer_name || '-';
                 document.getElementById('inv-customer-phone').innerText = rental.customer_phone || '-';
-
-                const vName = rental.vehicle?.name || 'Unit Armada';
-                const vPlate = rental.vehicle?.license_plate ? ` (${rental.vehicle.license_plate})` : '';
-                document.getElementById('inv-vehicle-name').innerText = vName + vPlate;
                 document.getElementById('inv-pickup-date').innerText = formatIndoDate(rental.pickup_date);
                 document.getElementById('inv-duration-days').innerText = `${rental.duration_days || 1} Hari`;
+
+                renderInvoiceVehicleItems(items, rental);
 
                 const formattedRp = 'Rp ' + invoiceTotalAmount.toLocaleString('id-ID');
                 document.getElementById('inv-total-amount').innerText = formattedRp;
@@ -360,13 +447,11 @@
                     icon.className  = 'bi bi-x-circle-fill';
                     text.innerText  = 'STATUS: PEMBAYARAN DITOLAK';
 
-                    // Sembunyikan QRIS agar penyewa tidak mentransfer ke nota yang sudah ditolak
                     const qrisBox = document.getElementById('qris-display-container')?.closest('.bg-brand-canvas');
                     if (qrisBox) qrisBox.classList.add('hidden');
 
                     applyLockedProofUI(proofUrl, 'Bukti pembayaran ini telah ditolak oleh admin', false, true);
 
-                    // Ubah tampilan kunci menjadi mode Ditolak (Merah)
                     const tag = document.getElementById('proof-uploaded-tag');
                     if (tag) {
                         tag.className = 'bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full';
@@ -393,6 +478,7 @@
                     icon.className  = 'bi bi-clock-fill';
                     text.innerText  = 'STATUS: MENUNGGU PEMBAYARAN QRIS';
                     document.getElementById('proof-reminder-banner')?.classList.remove('hidden');
+                    document.getElementById('invoiceNoticeModal')?.classList.remove('hidden');
                 }
             } catch (err) {
                 document.getElementById('invoice-status-text').innerText = 'GAGAL TERHUBUNG KE API';

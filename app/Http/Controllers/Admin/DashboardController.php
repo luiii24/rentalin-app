@@ -15,7 +15,7 @@ class DashboardController extends Controller
     {
         $stats = [
             'revenue'     => (int) Payment::where('payment_status', 'paid')->sum('amount'),
-            'rented'      => (int) Rental::where('status', 'active')->count(),
+            'rented'      => (int) Vehicle::where('status', 'habis')->count(),
             'pending'     => (int) Rental::where('status', 'pending')->count(),
             'available'   => (int) Vehicle::where('status', 'tersedia')->sum('available_stock'),
             'maintenance' => (int) Vehicle::where('status', 'maintenance')->count(),

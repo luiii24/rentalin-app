@@ -26,14 +26,45 @@
                     : asset('storage/' . $proofRaw);
             }
 
+            $itemsList = [];
+            if ($r->relationLoaded('items') && $r->items->isNotEmpty()) {
+                foreach ($r->items as $it) {
+                    $itemsList[] = [
+                        'vehicle_name'  => $it->vehicle?->name ?? 'Unit Armada',
+                        'license_plate' => $it->vehicle?->license_plate ?? '',
+                        'price_per_day' => (int) ($it->price_per_day ?? 0),
+                        'duration_days' => (int) ($it->duration_days ?? ($r->duration_days ?? 1)),
+                        'subtotal'      => (int) ($it->subtotal ?? 0),
+                    ];
+                }
+            } else {
+                $itemsList[] = [
+                    'vehicle_name'  => $r->vehicle?->name ?? 'Unit Armada',
+                    'license_plate' => $r->vehicle?->license_plate ?? '',
+                    'price_per_day' => (int) ($r->vehicle?->price_per_day ?? 0),
+                    'duration_days' => (int) ($r->duration_days ?? 1),
+                    'subtotal'      => (int) ($r->total_price ?? 0),
+                ];
+            }
+
+            $firstItem  = $itemsList[0];
+            $pickedUpAt = null;
+            if ($isPickedUp) {
+                $rawPicked  = $r->picked_up_at ?? $r->updated_at ?? null;
+                $pickedUpAt = $rawPicked ? \Carbon\Carbon::parse($rawPicked)->format('Y-m-d H:i:s') : date('Y-m-d H:i:s');
+            }
+
             return [
                 'id'              => $r->id ?? 0,
                 'booking_code'    => $r->booking_code ?? 'RNTL-DEMO01',
                 'customer_name'   => $r->customer_name ?? 'Pelanggan',
                 'customer_phone'  => $r->customer_phone ?? '-',
-                'vehicle_name'    => $r->vehicle?->name ?? 'Unit Armada',
-                'license_plate'   => $r->vehicle?->license_plate ?? '',
+                'vehicle_name'    => $firstItem['vehicle_name'],
+                'license_plate'   => $firstItem['license_plate'],
+                'items'           => $itemsList,
+                'unit_count'      => count($itemsList),
                 'pickup_date'     => isset($r->pickup_date) ? \Carbon\Carbon::parse($r->pickup_date)->format('Y-m-d H:i:s') : date('Y-m-d H:i:s'),
+                'picked_up_at'    => $pickedUpAt,
                 'duration_days'   => (int) ($r->duration_days ?? 1),
                 'total_amount'    => (int) ($r->total_price ?? 0),
                 'payment_proof'   => $proofUrl,
@@ -121,17 +152,35 @@
                         <p class="text-[11px] font-semibold text-gray-400">Penyewa</p>
                         <p id="detail-customer-name" class="text-sm font-extrabold text-brand-ink mt-0.5">-</p>
                         <p id="detail-customer-phone" class="text-xs text-gray-500 mt-0.5">-</p>
+
+                        <div class="mt-2.5 pt-2.5 border-t border-gray-200/70 dark:border-white/10 space-y-2">
+                            <div>
+                                <p class="text-[10px] font-semibold text-gray-400">Tanggal Pengambilan</p>
+                                <p id="detail-pickup-date" class="text-xs font-bold text-brand-ink mt-0.5">-</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-semibold text-gray-400">Tanggal Pengembalian</p>
+                                <p id="detail-return-date" class="text-xs font-bold text-brand-ink mt-0.5">-</p>
+                            </div>
+                            <div>
+                                <span id="detail-remaining-days"
+                                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                    <i class="bi bi-clock-history text-[10px]"></i>
+                                    <span>-</span>
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="bg-brand-canvas rounded-2xl p-3.5">
                         <p class="text-[11px] font-semibold text-gray-400">Unit Armada</p>
-                        <p id="detail-vehicle-name" class="text-sm font-extrabold text-brand-ink mt-0.5">-</p>
-                        <p id="detail-schedule-info" class="text-xs text-gray-500 mt-0.5">-</p>
+                        <div id="detail-vehicle-name" class="text-sm font-extrabold text-brand-ink mt-0.5">-</div>
+                        <p id="detail-schedule-info" class="text-xs text-gray-500 mt-1">-</p>
                     </div>
                 </div>
             </div>
 
-            <!-- BARIS BAWAH: TOTAL TAGIHAN (KIRI) & STATUS SEJAJAR + TOMBOL SELESAIKAN DI BAWAHNYA (KANAN) -->
+            <!-- BARIS BAWAH -->
             <div class="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                 <div class="flex-shrink-0">
                     <p class="text-[11px] font-semibold text-gray-400">Total Tagihan</p>
@@ -140,7 +189,6 @@
                 </div>
 
                 <div class="w-full sm:w-auto sm:ml-auto flex flex-col gap-2">
-                    <!-- BARIS ATAS (SEJAJAR): PEMBAYARAN & DIAMBIL -->
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" id="btn-confirm-payment" onclick="openConfirmPaymentModal()"
                             class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer">
@@ -156,7 +204,6 @@
                         </button>
                     </div>
 
-                    <!-- BARIS BAWAH (TUMPUK SEJAJAR): SELESAIKAN & KEMBALI -->
                     <button type="button" id="btn-confirm-return" onclick="submitConfirmReturn()"
                         class="hidden w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer">
                         <i class="bi bi-arrow-return-left"></i>
@@ -177,20 +224,20 @@
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                <button type="button" id="btn-refresh-transactions" onclick="refreshTransactionsData()"
-                    title="Muat Ulang Data Transaksi"
-                    class="w-10 h-10 rounded-full bg-white hover:bg-brand-canvas/80 active:scale-90 text-brand-ink border border-gray-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center transition-all duration-150 cursor-pointer flex-shrink-0">
-                    <i id="icon-refresh-transactions" class="bi bi-arrow-clockwise text-base transition-transform duration-500"></i>
-                </button>
+            <button type="button" id="btn-refresh-transactions" onclick="refreshTransactionsData()"
+                title="Muat Ulang Data Transaksi"
+                class="w-10 h-10 rounded-full bg-white hover:bg-brand-canvas/80 active:scale-90 text-brand-ink border border-gray-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center transition-all duration-150 cursor-pointer flex-shrink-0">
+                <i id="icon-refresh-transactions" class="bi bi-arrow-clockwise text-base transition-transform duration-500"></i>
+            </button>
 
-                <div class="flex-1 sm:flex-initial">
-                    <x-search-bar
-                        id="tx-search-input"
-                        placeholder="Cari kode, penyewa, unit, plat..."
-                        oninput="filterTransactionsTable"
-                        widthClass="w-full sm:w-72"
-                    />
-                </div>
+            <div class="flex-1 sm:flex-initial">
+                <x-search-bar
+                    id="tx-search-input"
+                    placeholder="Cari kode, penyewa, unit, plat..."
+                    oninput="filterTransactionsTable"
+                    widthClass="w-full sm:w-72"
+                />
+            </div>
 
             <div class="flex items-center gap-2.5">
                 <div class="w-44">
@@ -227,7 +274,7 @@
         ['label' => 'Aksi', 'sortable' => false, 'align' => 'right'],
     ]">
         @foreach($normalizedRentals as $item)
-           @php
+            @php
                 $rowState = $item['is_completed']
                     ? 'selesai'
                     : ($item['is_picked_up']
@@ -237,13 +284,18 @@
                             : (!empty($item['is_rejected'])
                                 ? 'ditolak'
                                 : (!empty($item['payment_proof']) ? 'menunggu_konfirmasi' : 'menunggu_pembayaran'))));
+
+                $allVehiclesSearch = collect($item['items'] ?? [])
+                    ->map(fn ($v) => ($v['vehicle_name'] ?? '') . ' ' . ($v['license_plate'] ?? ''))
+                    ->implode(' ');
+
                 $searchHaystack = strtolower(
                     $item['booking_code'] . ' ' .
                     $item['customer_name'] . ' ' .
                     $item['customer_phone'] . ' ' .
-                    $item['vehicle_name'] . ' ' .
-                    $item['license_plate']
+                    $allVehiclesSearch
                 );
+                $extraUnits = max(0, ($item['unit_count'] ?? 1) - 1);
             @endphp
             <tr data-code="{{ $item['booking_code'] }}"
                 data-state="{{ $rowState }}"
@@ -262,9 +314,16 @@
                 </td>
                 <td class="py-3.5 px-4" data-sort="{{ $item['vehicle_name'] }}">
                     <p class="font-bold text-brand-ink">{{ $item['vehicle_name'] }}</p>
-                    @if(!empty($item['license_plate']))
-                        <x-badge variant="plate" class="mt-1 !text-[10px] !py-0.5 !px-2">{{ $item['license_plate'] }}</x-badge>
-                    @endif
+                    <div class="flex flex-wrap items-center gap-1 mt-1">
+                        @if(!empty($item['license_plate']))
+                            <x-badge variant="plate" class="!text-[10px] !py-0.5 !px-2">{{ $item['license_plate'] }}</x-badge>
+                        @endif
+                        @if($extraUnits > 0)
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-brand-pinkSoft text-brand-pink">
+                                +{{ $extraUnits }} Unit Lainnya
+                            </span>
+                        @endif
+                    </div>
                 </td>
                 <td class="py-3.5 px-4 text-xs text-gray-500" data-sort="{{ $item['pickup_date'] }}">
                     <p class="font-semibold text-brand-ink" data-format-date="{{ $item['pickup_date'] }}" data-date-mode="short">
@@ -414,12 +473,12 @@
             </div>
 
             <form id="confirmPickupForm" onsubmit="submitConfirmPickup(event)" class="space-y-4">
-                <div class="bg-brand-canvas rounded-2xl p-3.5 text-xs flex items-center justify-between">
+                <div class="bg-brand-canvas rounded-2xl p-3.5 text-xs flex items-start justify-between gap-3">
                     <div>
                         <p class="text-[10px] font-bold uppercase text-gray-400">Penyerahan Unit</p>
-                        <p id="pickup-modal-vehicle" class="font-extrabold text-brand-ink mt-0.5">-</p>
+                        <div id="pickup-modal-vehicle" class="font-extrabold text-brand-ink mt-0.5">-</div>
                     </div>
-                    <span id="pickup-modal-code" class="font-mono font-extrabold text-brand-pink">-</span>
+                    <span id="pickup-modal-code" class="font-mono font-extrabold text-brand-pink flex-shrink-0">-</span>
                 </div>
 
                 <div>
@@ -501,14 +560,38 @@
                 proofUrl = `${TX_STORAGE_BASE}/${proofUrl}`;
             }
 
+            let itemsList = [];
+            if (Array.isArray(r.items) && r.items.length > 0) {
+                itemsList = r.items.map(it => ({
+                    vehicle_name:  it.vehicle_name ?? it.vehicle?.name ?? 'Unit Armada',
+                    license_plate: it.license_plate ?? it.vehicle?.license_plate ?? '',
+                    price_per_day: Number(it.price_per_day ?? 0),
+                    duration_days: Number(it.duration_days ?? r.duration_days ?? 1),
+                    subtotal:      Number(it.subtotal ?? 0),
+                }));
+            } else {
+                itemsList = [{
+                    vehicle_name:  r.vehicle?.name ?? r.vehicle_name ?? 'Unit Armada',
+                    license_plate: r.vehicle?.license_plate ?? r.license_plate ?? '',
+                    price_per_day: Number(r.vehicle?.price_per_day ?? 0),
+                    duration_days: Number(r.duration_days ?? 1),
+                    subtotal:      Number(r.total_price ?? r.total_amount ?? 0),
+                }];
+            }
+
+            const firstItem = itemsList[0];
+
             return {
                 id:              r.id ?? 0,
                 booking_code:    r.booking_code ?? 'RNTL-DEMO01',
                 customer_name:   r.customer_name ?? 'Pelanggan',
                 customer_phone:  r.customer_phone ?? '-',
-                vehicle_name:    r.vehicle?.name ?? r.vehicle_name ?? 'Unit Armada',
-                license_plate:   r.vehicle?.license_plate ?? r.license_plate ?? '',
+                vehicle_name:    firstItem.vehicle_name,
+                license_plate:   firstItem.license_plate,
+                items:           itemsList,
+                unit_count:      itemsList.length,
                 pickup_date:     r.pickup_date ?? '',
+                picked_up_at:    r.picked_up_at ?? (isPickedUp ? (r.updated_at ?? null) : null),
                 duration_days:   Number(r.duration_days ?? 1),
                 total_amount:    Number(r.total_price ?? r.total_amount ?? 0),
                 payment_proof:   proofUrl,
@@ -570,6 +653,21 @@
             return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menunggu Pembayaran</span>`;
         }
 
+        function formatVehicleListHtml(rental) {
+            const items = Array.isArray(rental.items) && rental.items.length > 0
+                ? rental.items
+                : [{ vehicle_name: rental.vehicle_name, license_plate: rental.license_plate }];
+
+            if (items.length === 1) {
+                const one = items[0];
+                return escTxHtml(one.vehicle_name + (one.license_plate ? ` (${one.license_plate})` : ''));
+            }
+
+            return `<ul class="space-y-0.5 text-xs font-extrabold text-brand-ink">` +
+                items.map(v => `<li>• ${escTxHtml(v.vehicle_name)}${v.license_plate ? ` <span class="font-mono text-[10px] text-gray-500">(${escTxHtml(v.license_plate)})</span>` : ''}</li>`).join('') +
+                `</ul>`;
+        }
+
         function renderTransactionsTableFromCache() {
             const tbody = document.querySelector('#transactions-table tbody');
             const emptyRow = document.getElementById('tx-empty-row');
@@ -587,9 +685,17 @@
 
             window.dashboardRentals.forEach(item => {
                 const rowState = getRentalState(item);
-                const searchHaystack = `${item.booking_code} ${item.customer_name} ${item.customer_phone} ${item.vehicle_name} ${item.license_plate}`.toLowerCase();
+                const allVehiclesSearch = (item.items || [])
+                    .map(v => `${v.vehicle_name || ''} ${v.license_plate || ''}`)
+                    .join(' ');
+                const searchHaystack = `${item.booking_code} ${item.customer_name} ${item.customer_phone} ${allVehiclesSearch}`.toLowerCase();
+
+                const extraUnits = Math.max(0, (item.unit_count || 1) - 1);
                 const plateHtml = item.license_plate
-                    ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold bg-brand-canvas border border-gray-200/80 text-brand-ink mt-1">${escTxHtml(item.license_plate)}</span>`
+                    ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold bg-brand-canvas border border-gray-200/80 text-brand-ink">${escTxHtml(item.license_plate)}</span>`
+                    : '';
+                const extraHtml = extraUnits > 0
+                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-brand-pinkSoft text-brand-pink">+${extraUnits} Unit Lainnya</span>`
                     : '';
 
                 const tr = document.createElement('tr');
@@ -612,7 +718,7 @@
                     </td>
                     <td class="py-3.5 px-4" data-sort="${escTxHtml(item.vehicle_name)}">
                         <p class="font-bold text-brand-ink">${escTxHtml(item.vehicle_name)}</p>
-                        ${plateHtml}
+                        <div class="flex flex-wrap items-center gap-1 mt-1">${plateHtml}${extraHtml}</div>
                     </td>
                     <td class="py-3.5 px-4 text-xs text-gray-500" data-sort="${escTxHtml(item.pickup_date)}">
                         <p class="font-semibold text-brand-ink">${escTxHtml(RentalinUI.formatDate(item.pickup_date, 'short'))}</p>
@@ -698,6 +804,98 @@
             }
         }
 
+        function parseSqlDateTime(str) {
+            if (!str) return null;
+            const d = new Date(String(str).trim().replace(' ', 'T'));
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+
+        function formatToSqlDateTime(dateObj) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ` +
+                   `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+        }
+
+        function getReturnAndRemainingInfo(rental) {
+            const durationDays = Math.max(1, Number(rental.duration_days || 1));
+            const plannedPickupText = rental.pickup_date
+                ? RentalinUI.formatDate(rental.pickup_date, 'datetime')
+                : '-';
+
+            if (rental.is_rejected) {
+                return {
+                    pickupText: plannedPickupText,
+                    returnText: '-',
+                    badgeText: 'Transaksi Dibatalkan',
+                    badgeClass: 'bg-red-500/15 text-red-600 dark:text-red-400',
+                    iconClass: 'bi bi-x-circle-fill',
+                };
+            }
+
+            if (!rental.is_picked_up) {
+                return {
+                    pickupText: plannedPickupText,
+                    returnText: 'Mulai saat unit diambil',
+                    badgeText: `Durasi ${durationDays} Hari`,
+                    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                    iconClass: 'bi bi-hourglass-split',
+                };
+            }
+
+            const startDate  = parseSqlDateTime(rental.picked_up_at) || new Date();
+            const pickupText = RentalinUI.formatDate(formatToSqlDateTime(startDate), 'datetime');
+
+            const returnDate = new Date(startDate.getTime());
+            returnDate.setDate(returnDate.getDate() + durationDays);
+
+            const returnText = RentalinUI.formatDate(formatToSqlDateTime(returnDate), 'datetime');
+
+            if (rental.is_completed) {
+                return {
+                    pickupText,
+                    returnText,
+                    badgeText: 'Sewa Selesai',
+                    badgeClass: 'bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300',
+                    iconClass: 'bi bi-check-circle-fill',
+                };
+            }
+
+            const diffMs = returnDate.getTime() - Date.now();
+            const dayMs  = 1000 * 60 * 60 * 24;
+
+            if (diffMs <= 0) {
+                return {
+                    pickupText,
+                    returnText,
+                    badgeText: 'Masa Sewa Berakhir',
+                    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                    iconClass: 'bi bi-clock-history',
+                };
+            }
+
+            if (diffMs < dayMs) {
+                const remHours = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60)));
+                return {
+                    pickupText,
+                    returnText,
+                    badgeText: `Sisa ${remHours} Jam`,
+                    badgeClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+                    iconClass: 'bi bi-clock-history',
+                };
+            }
+
+            const remDays = Math.min(durationDays, Math.ceil(diffMs / dayMs));
+            return {
+                pickupText,
+                returnText,
+                badgeText: `Sisa ${remDays} Hari`,
+                badgeClass: remDays <= 2
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+                iconClass: 'bi bi-clock-history',
+            };
+        }
+
         function renderSelectedRentalPanel() {
             const rental = window.selectedRental;
             if (!rental) return;
@@ -707,7 +905,19 @@
             document.getElementById('detail-booking-code').innerText = rental.booking_code;
             document.getElementById('detail-customer-name').innerText = rental.customer_name;
             document.getElementById('detail-customer-phone').innerText = RentalinUI.formatPhone(rental.customer_phone);
-            document.getElementById('detail-vehicle-name').innerText = rental.vehicle_name + (rental.license_plate ? ` (${rental.license_plate})` : '');
+
+            const scheduleMeta = getReturnAndRemainingInfo(rental);
+            const pickupDateEl = document.getElementById('detail-pickup-date');
+            const returnDateEl = document.getElementById('detail-return-date');
+            const remainingEl  = document.getElementById('detail-remaining-days');
+            if (pickupDateEl) pickupDateEl.innerText = scheduleMeta.pickupText;
+            if (returnDateEl) returnDateEl.innerText = scheduleMeta.returnText;
+            if (remainingEl) {
+                remainingEl.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${scheduleMeta.badgeClass}`;
+                remainingEl.innerHTML = `<i class="${scheduleMeta.iconClass} text-[10px]"></i><span>${escTxHtml(scheduleMeta.badgeText)}</span>`;
+            }
+
+            document.getElementById('detail-vehicle-name').innerHTML = formatVehicleListHtml(rental);
             document.getElementById('detail-schedule-info').innerText = `${RentalinUI.formatDate(rental.pickup_date, 'datetime')} (${rental.duration_days} Hari)`;
             document.getElementById('detail-total-amount').innerText = RentalinUI.formatRupiah(rental.total_amount);
             document.getElementById('detail-invoice-link').href = `/portal/invoice/${encodeURIComponent(rental.booking_code)}`;
@@ -729,7 +939,6 @@
                 colInfo.classList.add('hidden');
             }
 
-            // 1. ATUR TOMBOL KONFIRMASI PEMBAYARAN
             if (rental.is_paid) {
                 btnPay.disabled = true;
                 btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold whitespace-nowrap cursor-default';
@@ -753,7 +962,6 @@
                 labelPay.innerText = 'Konfirmasi Bayar';
             }
 
-            // 2. ATUR TOMBOL KONFIRMASI PENGAMBILAN UNIT
             if (!rental.is_paid) {
                 btnPickup.disabled = true;
                 btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all';
@@ -773,7 +981,6 @@
                 labelPickup.innerText = 'Konfirmasi Ambil';
             }
 
-            // 3. ATUR TOMBOL PENGEMBALIAN UNIT
             if (btnReturn) {
                 if (rental.is_picked_up && !rental.is_completed) {
                     btnReturn.classList.remove('hidden');
@@ -782,7 +989,6 @@
                 }
             }
 
-            // 4. ATUR BADGE STATUS UTAMA
             if (state === 'selesai') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300';
                 statusBadge.innerText = 'Sewa Selesai';
@@ -855,7 +1061,7 @@
 
         function openConfirmPaymentModal() {
             const rental = window.selectedRental;
-            if (!rental || rental.is_paid || !rental.payment_proof) return;
+            if (!rental || rental.is_paid || rental.is_rejected || !rental.payment_proof) return;
 
             document.getElementById('pay-modal-code').innerText = rental.booking_code;
             document.getElementById('pay-modal-customer').innerText = rental.customer_name;
@@ -988,7 +1194,7 @@
             const rental = window.selectedRental;
             if (!rental || !rental.is_paid || rental.is_picked_up) return;
             document.getElementById('pickup-modal-code').innerText = rental.booking_code;
-            document.getElementById('pickup-modal-vehicle').innerText = rental.vehicle_name;
+            document.getElementById('pickup-modal-vehicle').innerHTML = formatVehicleListHtml(rental);
             document.getElementById('confirmPickupForm').reset();
             document.getElementById('collateral-placeholder').classList.remove('hidden');
             document.getElementById('collateral-placeholder').classList.add('flex');
@@ -1043,10 +1249,11 @@
 
                 const payload = data.data ?? data;
                 rental.is_picked_up = true;
+                rental.picked_up_at = payload.picked_up_at || formatToSqlDateTime(new Date());
                 rental.collateral_type = payload.collateral_type || formData.get('collateral_type') || 'KTP Asli';
                 RentalinUI.closeModal('confirmPickupModal');
                 renderSelectedRentalPanel();
-                notifyPopup('success', 'Unit Berhasil Diambil', `Unit ${rental.vehicle_name} resmi diserahkan kepada ${rental.customer_name}.`);
+                notifyPopup('success', 'Unit Berhasil Diambil', `Seluruh unit pada nota ${rental.booking_code} resmi diserahkan kepada ${rental.customer_name}.`);
             } catch (err) {
                 notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat mengunggah bukti jaminan.');
             } finally {
@@ -1062,7 +1269,7 @@
             window.RentalinPopup?.confirm({
                 type: 'warning',
                 title: 'Selesaikan Penyewaan?',
-                message: `Selesaikan sewa ${rental.booking_code} dan kembalikan unit ${rental.vehicle_name} ke stok tersedia?`,
+                message: `Selesaikan sewa ${rental.booking_code} dan kembalikan seluruh unit ke stok tersedia?`,
                 cancelText: 'Batal',
                 confirmText: 'Ya, Selesaikan',
                 confirmVariant: 'success',
@@ -1087,7 +1294,7 @@
 
                         rental.is_completed = true;
                         renderSelectedRentalPanel();
-                        notifyPopup('success', 'Sewa Selesai', `Unit ${rental.vehicle_name} telah dikembalikan dan kembali siap disewa.`);
+                        notifyPopup('success', 'Sewa Selesai', `Seluruh unit pada nota ${rental.booking_code} telah dikembalikan dan kembali siap disewa.`);
                     } catch (err) {
                         notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat menyelesaikan transaksi.');
                     } finally {
@@ -1157,7 +1364,6 @@
             try {
                 await ensureHtml5QrcodeLoaded();
 
-                // Memicu pop-up izin kamera browser & mengambil daftar kamera aktif
                 const cameras = await Html5Qrcode.getCameras();
                 if (!cameras || cameras.length === 0) {
                     throw new Error('Tidak ada perangkat kamera yang terdeteksi.');

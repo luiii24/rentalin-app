@@ -42,9 +42,8 @@
         $activeQrisSrc = !empty($storeQrisUrl) ? $storeQrisUrl : $defaultDummyQris;
     @endphp
 
-    <!-- 4 KARTU STATISTIK UTAMA (GAYA HORIZONTAL + WATERMARK ICON, KOMPOSISI WARNA RENTALIN) -->
+    <!-- 4 KARTU STATISTIK UTAMA -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-6">
-        <!-- 1. TOTAL PENDAPATAN (BRAND YELLOW) -->
         <div class="relative overflow-hidden rounded-2xl bg-brand-yellow text-[#1E1E1E] p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
             <div class="relative z-10 pr-14">
                 <div id="stat-total-revenue" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
@@ -61,7 +60,6 @@
             <i class="bi bi-wallet2 absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-[#1E1E1E]/15 pointer-events-none select-none"></i>
         </div>
 
-        <!-- 2. SEDANG DISEWA (BRAND PINK) -->
         <div class="relative overflow-hidden rounded-2xl bg-brand-pink text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
             <div class="relative z-10 pr-14">
                 <div id="stat-active-units" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
@@ -78,7 +76,6 @@
             <i class="bi bi-car-front-fill absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-white/20 pointer-events-none select-none"></i>
         </div>
 
-        <!-- 3. MENUNGGU KONFIRMASI (BRAND INK) -->
         <div class="relative overflow-hidden rounded-2xl bg-[#1E1E1E] dark:bg-slate-800 dark:border dark:border-white/10 text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
             <div class="relative z-10 pr-14">
                 <div id="stat-pending-count" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
@@ -95,7 +92,6 @@
             <i class="bi bi-qr-code-scan absolute right-5 top-1/2 -translate-y-1/2 text-5xl sm:text-6xl text-white/15 pointer-events-none select-none"></i>
         </div>
 
-        <!-- 4. STOK UNIT SIAP (EMERALD) -->
         <div class="relative overflow-hidden rounded-2xl bg-emerald-500 text-white p-6 shadow-xs transition-transform duration-200 hover:-translate-y-0.5">
             <div class="relative z-10 pr-14">
                 <div id="stat-ready-units" class="text-2xl sm:text-[26px] font-extrabold tracking-tight leading-tight">
@@ -115,7 +111,6 @@
 
     <!-- BARIS TENGAH: RINGKASAN ARMADA & UPLOAD FOTO QRIS TOKO -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-6">
-        <!-- KIRI (7 KOLOM): RINGKASAN OPERASIONAL & ARMADA -->
         <div class="lg:col-span-7 bg-white rounded-3xl p-6 flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between gap-3 mb-5">
@@ -171,7 +166,6 @@
             </div>
         </div>
 
-        <!-- KANAN (5 KOLOM): UPLOAD FOTO QRIS PEMBAYARAN KE SERVER -->
         <div class="lg:col-span-5 bg-white rounded-3xl p-6 flex flex-col justify-between">
             <div>
                 <div class="flex items-start justify-between gap-3 mb-4">
@@ -228,10 +222,19 @@
         </div>
 
         <div id="recent-rentals-list" class="space-y-2.5">
-            @forelse(($recentRentals ?? []) as $idx =>$item)
+            @forelse(($recentRentals ?? []) as $idx => $item)
                 @php
-                    $isPaid = ($item->payment?->payment_status === 'paid');
-                    $hasProof = !empty($item->payment?->proof_image);
+                    $isPaid    = ($item->payment?->payment_status === 'paid');
+                    $rawMethod = (string) ($item->payment?->payment_method ?? '');
+                    $hasProof  = !empty($item->payment?->proof_image)
+                        || (str_contains($rawMethod, '|') && trim(explode('|', $rawMethod, 2)[1]) !== '');
+
+                    $rentalItems = method_exists($item, 'items') ? $item->items : collect();
+                    $totalItemUnits = $rentalItems->sum(fn ($row) => max(1, (int) ($row->qty ?? $row->quantity ?? 1)));
+                    $firstItemName  = $rentalItems->first()?->vehicle?->name ?? ($item->vehicle->name ?? 'Unit');
+                    $vehicleSummary = $totalItemUnits > 1
+                        ? "{$firstItemName} (+" . ($totalItemUnits - 1) . " Unit Lainnya)"
+                        : ($item->summary_vehicle_name ?? $firstItemName);
                 @endphp
                 <div class="bg-brand-canvas rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
@@ -253,12 +256,11 @@
                                 @endif
                             </div>
                             <p class="text-xs font-bold text-brand-ink mt-0.5">
-                                {{ $item->customer_name }} • {{ $item->vehicle->name ?? 'Unit' }} ({{ $item->duration_days }} Hari)
+                                {{ $item->customer_name }} • {{ $vehicleSummary }} ({{ $item->duration_days }} Hari)
                             </p>
                         </div>
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-4">
-                        
                         <a href="{{ route('admin.transactions', ['code' => $item->booking_code]) }}" data-admin-spa
                            class="px-3.5 py-1.5 rounded-full bg-white text-brand-ink text-[11px] font-extrabold hover:opacity-85 transition">
                             Proses
@@ -296,7 +298,7 @@
                     const stats = payload.stats || {};
 
                     const revenue     = Number(stats.revenue ?? stats.total_revenue ?? 0);
-                    const activeUnits = Number(stats.rented ?? stats.active_rentals ?? 0);
+                    const activeUnits = Number(stats.rented ?? stats.active_units ?? stats.active_rentals ?? 0);
                     const pendingCnt  = Number(stats.pending ?? stats.waiting_confirmation ?? 0);
                     const readyUnits  = Number(stats.available ?? stats.available_units ?? 0);
                     const maintUnits  = Number(stats.maintenance ?? stats.maintenance_units ?? 0);
@@ -339,8 +341,26 @@
                             container.innerHTML = recentList.map(item => {
                                 const statusRaw = String(item.status || 'pending').toLowerCase();
                                 const isPaid = (item.payment?.payment_status === 'paid') || ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
-                                const hasProof = Boolean(item.payment_proof_url || item.payment_proof || item.payment?.proof_image || item.payment?.proof_path);
-                                const vehicleName = item.vehicle?.name || item.vehicle_name || 'Unit';
+                                const rawMethod = String(item.payment?.payment_method || '');
+                                const hasProof = Boolean(
+                                    item.payment_proof_url ||
+                                    item.payment_proof ||
+                                    item.payment?.proof_image ||
+                                    item.payment?.proof_path ||
+                                    (rawMethod.includes('|') && rawMethod.split('|')[1]?.trim())
+                                );
+
+                                let vehicleName = item.vehicle?.name || item.vehicle_name || 'Unit';
+                                if (Array.isArray(item.items) && item.items.length > 0) {
+                                    const firstItemName = item.items[0].vehicle_name || item.items[0].vehicle?.name || vehicleName;
+                                    const totalItemUnits = item.items.reduce(
+                                        (sum, row) => sum + Math.max(1, Number(row.qty ?? row.quantity ?? 1)),
+                                        0
+                                    );
+                                    vehicleName = totalItemUnits > 1
+                                        ? `${firstItemName} (+${totalItemUnits - 1} Unit Lainnya)`
+                                        : firstItemName;
+                                }
 
                                 let badgeHtml = `
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-400">
@@ -383,11 +403,10 @@
                         }
                     }
                 } catch (err) {
-                    // Tetap pertahankan state fallback jika jaringan bermasalah
                 }
             }
 
-           window.uploadStoreQrisApi = async function(input) {
+            window.uploadStoreQrisApi = async function(input) {
                 if (!input.files || !input.files[0]) return;
                 const formData = new FormData();
                 formData.append('qris_image', input.files[0]);

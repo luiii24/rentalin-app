@@ -19,7 +19,7 @@
         <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
             <div class="text-center mb-8">
                 <h1 class="text-2xl sm:text-4xl font-extrabold text-brand-ink mb-2">Cari & Pilih Kendaraan</h1>
-                <p class="text-gray-500 text-xs sm:text-sm">Ketik nama kendaraan atau klik ikon filter di sebelah kanan untuk atur tanggal & kategori</p>
+                <p class="text-gray-500 text-xs sm:text-sm">Ketik nama kendaraan, tambah ke keranjang untuk sewa beberapa unit sekaligus, atau klik Sewa langsung</p>
             </div>
 
             <!-- SINGLE PILL SEARCH BAR + CUSTOM POPOVER FILTER -->
@@ -133,6 +133,14 @@
         </div>
     </div>
 
+    <!-- TOAST NOTIFIKASI KERANJANG -->
+    <div id="catalog-cart-toast" class="fixed bottom-24 right-5 z-50 hidden items-center gap-2.5 bg-[#111216] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl border border-white/10 transition-all duration-200">
+        <span class="w-6 h-6 rounded-full bg-brand-pink text-white flex items-center justify-center flex-shrink-0">
+            <i class="bi bi-cart-check-fill text-xs"></i>
+        </span>
+        <span id="catalog-cart-toast-text">Unit ditambahkan ke keranjang</span>
+    </div>
+
     <!-- MODAL GALERI FOTO DETAIL -->
     <div id="galleryModal" class="fixed inset-0 bg-black/70 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl border border-gray-100">
@@ -154,12 +162,12 @@
         </div>
     </div>
 
-    <!-- MODAL FORM PEMESANAN (POST KE /api/bookings) -->
+    <!-- MODAL FORM PEMESANAN LANGSUNG (1 UNIT - POST KE /api/bookings) -->
     <div id="bookingModal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl border border-gray-100">
             <div class="p-5 sm:p-6 border-b border-gray-100 flex justify-between items-center sticky top-0 bg-white z-10">
                 <h2 class="text-lg sm:text-xl font-extrabold text-brand-ink">Lengkapi Pesanan</h2>
-                <button type="button" onclick="closePublicModal('bookingModal')" class="w-8 h-8 rounded-full bg-brand-canvas text-gray-500 hover:text-brand-ink flex items-center justify-center">
+                <button type="button" onclick="closePublicModal('bookingModal')" class="w-8 h-8 rounded-full bg-brand-canvas text-gray-500 hover:text-brand-ink flex items-center justify-center cursor-pointer">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
@@ -206,10 +214,23 @@
                                 '3' => '3 Hari',
                                 '5' => '5 Hari',
                                 '7' => '7 Hari',
+                                'custom' => 'Custom Hari...',
                             ]"
                             selected="1"
-                            onchange="updateEstimatedTotal"
+                            onchange="handleBookingDurationChange"
                         />
+                    </div>
+
+                    <!-- INPUT DURASI CUSTOM (MUNCUL SAAT PILIH CUSTOM HARI) -->
+                    <div id="b-custom-duration-wrap" class="hidden">
+                        <label class="block text-xs font-extrabold text-brand-ink mb-1.5">Jumlah Hari Sewa (Custom)</label>
+                        <div class="relative">
+                            <input type="number" id="b-custom-duration-input" min="1" max="365" value="1"
+                                oninput="updateEstimatedTotal()"
+                                class="w-full border border-gray-200 rounded-2xl px-4 py-3 pr-14 text-xs font-extrabold focus:outline-none focus:border-brand-pink"
+                                placeholder="Masukkan jumlah hari">
+                            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">Hari</span>
+                        </div>
                     </div>
                 </div>
 
@@ -236,11 +257,144 @@
         var catalogTodayStr = "{{ date('Y-m-d') }}";
         var catalogVehiclesCache = [];
         var catalogValidCategorySlugs = new Set(['all']);
+        var catalogToastTimer = null;
 
         function escapeCatalogHtml(str) {
             return String(str || '').replace(/[&<>"']/g, m => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             }[m]));
+        }
+
+        function showCatalogCartToast(message) {
+            const toast = document.getElementById('catalog-cart-toast');
+            const textEl = document.getElementById('catalog-cart-toast-text');
+            if (!toast || !textEl) return;
+
+            textEl.innerText = message;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+
+            if (catalogToastTimer) clearTimeout(catalogToastTimer);
+            catalogToastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2400);
+        }
+
+        function getStoredCartItems() {
+            try {
+                if (window.RentalinCart && typeof window.RentalinCart.getItems === 'function') {
+                    return window.RentalinCart.getItems();
+                }
+                const raw = localStorage.getItem('rentalin_cart');
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function getCartCountForVehicle(v) {
+            const items = getStoredCartItems();
+            const unitIds = new Set(Array.isArray(v.available_unit_ids) ? v.available_unit_ids.map(Number) : [Number(v.id)]);
+            const targetName = String(v.name || '').trim().toLowerCase();
+
+            return items.reduce((sum, item) => {
+                const itemId = Number(item.vehicle_id || item.id || 0);
+                const itemName = String(item.name || '').trim().toLowerCase();
+                if (unitIds.has(itemId) || (targetName && itemName === targetName)) {
+                    return sum + (Number(item.qty || item.quantity || 1) || 1);
+                }
+                return sum;
+            }, 0);
+        }
+
+        function syncCartButtonBadges() {
+            catalogVehiclesCache.forEach((v, idx) => {
+                const badge = document.getElementById(`cart-btn-badge-${idx}`);
+                if (!badge) return;
+                const count = getCartCountForVehicle(v);
+                if (count > 0) {
+                    badge.innerText = count;
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            });
+        }
+
+        function addVehicleToCartByIndex(idx, btnEl) {
+            const v = catalogVehiclesCache[idx];
+            if (!v) return;
+
+            const maxStock = Number(v.available_stock || 0);
+            if (maxStock < 1) return;
+
+            const currentQtyInCart = getCartCountForVehicle(v);
+            if (currentQtyInCart >= maxStock) {
+                showCatalogCartToast(`Maksimal ${maxStock} unit ${v.name} tersedia di stok`);
+                return;
+            }
+
+            const images = Array.isArray(v.image_urls) && v.image_urls.length > 0
+                ? v.image_urls
+                : ['https://placehold.co/600x450/f3f4f6/9ca3af?text=No+Image'];
+
+            const unitIds = Array.isArray(v.available_unit_ids) && v.available_unit_ids.length > 0
+                ? v.available_unit_ids.map(Number)
+                : [Number(v.id)];
+            const chosenUnitId = unitIds[Math.min(currentQtyInCart, unitIds.length - 1)] || Number(v.id);
+
+            const payload = {
+                vehicle_id: chosenUnitId,
+                id: chosenUnitId,
+                group_key: String(v.name || '').trim().toLowerCase(),
+                available_unit_ids: unitIds,
+                name: v.name,
+                spec: v.clean_spec || v.spec || '',
+                category_name: v.category?.name || 'Unit',
+                price_per_day: Number(v.price_per_day || 0),
+                image_url: images[0],
+                available_stock: maxStock,
+                qty: 1,
+                quantity: 1,
+            };
+
+            if (window.RentalinCart && typeof window.RentalinCart.add === 'function') {
+                window.RentalinCart.add(payload);
+            } else if (typeof window.addToRentalCart === 'function') {
+                window.addToRentalCart(payload);
+            } else {
+                const cart = getStoredCartItems();
+                const existingIdx = cart.findIndex(item =>
+                    String(item.name || '').trim().toLowerCase() === payload.group_key
+                );
+
+                if (existingIdx > -1) {
+                    const nextQty = Math.min(maxStock, (Number(cart[existingIdx].qty || cart[existingIdx].quantity || 1) || 1) + 1);
+                    cart[existingIdx].qty = nextQty;
+                    cart[existingIdx].quantity = nextQty;
+                    cart[existingIdx].available_stock = maxStock;
+                    cart[existingIdx].available_unit_ids = unitIds;
+                } else {
+                    cart.push(payload);
+                }
+
+                localStorage.setItem('rentalin_cart', JSON.stringify(cart));
+                window.dispatchEvent(new CustomEvent('rentalin:cart-updated', { detail: { items: cart } }));
+                window.dispatchEvent(new Event('storage'));
+            }
+
+            syncCartButtonBadges();
+
+            if (btnEl) {
+                btnEl.classList.add('scale-110', 'bg-brand-pink', 'text-white');
+                setTimeout(() => {
+                    btnEl.classList.remove('scale-110', 'bg-brand-pink', 'text-white');
+                }, 260);
+            }
+
+            showCatalogCartToast(`${v.name} (+1) masuk ke keranjang`);
         }
 
         function readRawControl(id, name) {
@@ -389,7 +543,23 @@
                 }
 
                 const actionBtnHtml = isAvailable
-                    ? `<button type="button" onclick="openBookingModalByIndex(${index})" class="bg-brand-pink hover:bg-brand-pinkHover text-white px-4 py-2 rounded-full text-xs font-bold transition shadow-xs cursor-pointer">Sewa</button>`
+                    ? `<div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button"
+                                onclick="addVehicleToCartByIndex(${index}, this)"
+                                title="Tambah ke Keranjang Multi-Unit"
+                                class="relative w-9 h-9 rounded-full bg-brand-pinkSoft hover:bg-brand-pink text-brand-pink hover:text-white flex items-center justify-center transition-all duration-200 cursor-pointer shadow-2xs">
+                                <i class="bi bi-cart-plus-fill text-sm"></i>
+                                <span id="cart-btn-badge-${index}"
+                                    class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-brand-ink text-white text-[9px] font-extrabold flex items-center justify-center shadow-2xs">
+                                    0
+                                </span>
+                            </button>
+                            <button type="button"
+                                onclick="openBookingModalByIndex(${index})"
+                                class="bg-brand-pink hover:bg-brand-pinkHover text-white px-4 py-2 rounded-full text-xs font-bold transition shadow-xs cursor-pointer">
+                                Sewa
+                            </button>
+                       </div>`
                     : `<button type="button" disabled class="bg-gray-100 dark:bg-gray-800 text-gray-400 px-4 py-2 rounded-full text-xs font-semibold cursor-not-allowed">Habis</button>`;
 
                 const card = document.createElement('div');
@@ -419,7 +589,7 @@
                         </div>
                         <p class="text-gray-500 text-xs mb-4">${escapeCatalogHtml(specText)}</p>
 
-                        <div class="flex items-center justify-between mt-auto pt-3 border-t border-gray-100">
+                        <div class="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-gray-100">
                             <div class="font-extrabold text-brand-ink text-sm">
                                 Rp ${Number(v.price_per_day || 0).toLocaleString('id-ID')}
                                 <span class="text-xs font-normal text-gray-400">/hari</span>
@@ -431,6 +601,8 @@
 
                 grid.insertBefore(card, emptyState);
             });
+
+            syncCartButtonBadges();
         }
 
         async function loadCatalogFromApi() {
@@ -594,6 +766,33 @@
         }
 
         var activeDailyPrice = 0;
+
+        function getBookingSelectedDurationDays() {
+            const rawVal = readRawControl('b-duration', 'duration_days') || '1';
+            if (rawVal === 'custom') {
+                const customInput = document.getElementById('b-custom-duration-input');
+                return Math.max(1, parseInt(customInput?.value || '1', 10) || 1);
+            }
+            return Math.max(1, parseInt(rawVal, 10) || 1);
+        }
+
+        function handleBookingDurationChange(val) {
+            const customWrap = document.getElementById('b-custom-duration-wrap');
+            const customInput = document.getElementById('b-custom-duration-input');
+            if (val === 'custom') {
+                customWrap?.classList.remove('hidden');
+                if (customInput) {
+                    if (!customInput.value || parseInt(customInput.value, 10) < 1) {
+                        customInput.value = '1';
+                    }
+                    customInput.focus();
+                }
+            } else {
+                customWrap?.classList.add('hidden');
+            }
+            updateEstimatedTotal();
+        }
+
         function openBookingModalByIndex(idx) {
             const v = catalogVehiclesCache[idx];
             if (!v) return;
@@ -609,6 +808,11 @@
             document.getElementById('b-vehicleSpec').innerText = v.clean_spec || v.spec || '';
             document.getElementById('b-vehiclePrice').innerText = 'Rp ' + activeDailyPrice.toLocaleString('id-ID') + ' / hari';
 
+            window.RentalinUI?.setSelectValue('b-duration', '1');
+            document.getElementById('b-custom-duration-wrap')?.classList.add('hidden');
+            const customInput = document.getElementById('b-custom-duration-input');
+            if (customInput) customInput.value = '1';
+
             const { pickedDate } = getValidatedFilterState();
             if (pickedDate) {
                 window.RentalinUI?.setDateValue('b-date', pickedDate);
@@ -620,7 +824,7 @@
         }
 
         function updateEstimatedTotal() {
-            const days = parseInt(readRawControl('b-duration', 'duration_days') || '1', 10) || 1;
+            const days = getBookingSelectedDurationDays();
             const total = activeDailyPrice * days;
             document.getElementById('b-estimatedTotal').innerText = 'Rp ' + total.toLocaleString('id-ID');
         }
@@ -631,6 +835,8 @@
             const errBox = document.getElementById('booking-api-error');
             const btn = document.getElementById('btn-submit-booking');
             const formData = new FormData(form);
+            formData.set('duration_days', String(getBookingSelectedDurationDays()));
+
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
 
             errBox.classList.add('hidden');
@@ -665,6 +871,9 @@
                 btn.innerText = 'Buat Nota Digital & QRIS';
             }
         }
+
+        window.addEventListener('rentalin:cart-updated', syncCartButtonBadges);
+        window.addEventListener('storage', syncCartButtonBadges);
 
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', loadCatalogFromApi);

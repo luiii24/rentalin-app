@@ -93,15 +93,23 @@
         </div>
     </div>
 
-    <!-- BARIS GLOBAL SEARCH BAR & FILTER -->
+    <!-- BARIS GLOBAL SEARCH BAR, RELOAD & FILTER -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
         <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-            <x-search-bar
-                id="fleet-search-input"
-                placeholder="Cari nama kendaraan, plat nomor, kategori, warna..."
-                oninput="filterFleetTable"
-                widthClass="w-full sm:max-w-md"
-            />
+            <div class="flex items-center gap-2 flex-1 sm:max-w-md">
+                <x-search-bar
+                    id="fleet-search-input"
+                    placeholder="Cari nama kendaraan, plat nomor, kategori, warna..."
+                    oninput="filterFleetTable"
+                    widthClass="w-full"
+                />
+
+                <button type="button" id="btn-refresh-fleet" onclick="refreshFleetData()"
+                    title="Muat Ulang Data Armada"
+                    class="w-10 h-10 rounded-full bg-white hover:bg-brand-canvas/80 active:scale-90 text-brand-ink border border-gray-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center transition-all duration-150 cursor-pointer flex-shrink-0">
+                    <i id="icon-refresh-fleet" class="bi bi-arrow-clockwise text-base transition-transform duration-500"></i>
+                </button>
+            </div>
 
             <div class="flex items-center gap-2.5">
                 <div class="w-44">
@@ -328,26 +336,6 @@
                         </button>
                     </div>
 
-                    <div id="vehicle-units-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
-                    <!-- BAGIAN 2: DAFTAR UNIT FISIK DI BAWAH FORM GLOBAL -->
-                <div class="pt-1">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                        <div>
-                            <h4 class="text-xs font-extrabold text-brand-ink flex items-center gap-2">
-                                <span>Daftar Unit Fisik</span>
-                                <span id="veh-unit-summary-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600">
-                                    1 Tersedia / 1 Unit
-                                </span>
-                            </h4>
-                            <p class="text-[11px] text-gray-400">Setiap unit memiliki plat nomor, warna/tahun, dan kondisi kesiapan unit</p>
-                        </div>
-
-                        <button type="button" onclick="addVehicleUnitRow()"
-                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-brand-pinkSoft hover:bg-brand-pink text-brand-pink hover:text-white text-xs font-extrabold transition cursor-pointer">
-                            <i class="bi bi-plus-circle-fill"></i> Tambah Unit
-                        </button>
-                    </div>
-
                     <!-- INPUT MASSAL UNIT (BULK) -->
                     <div class="mb-3 p-3.5 rounded-2xl bg-brand-canvas/60 border border-dashed border-gray-300/90">
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -377,7 +365,6 @@
                     </div>
 
                     <div id="vehicle-units-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
-                </div>
                 </div>
 
                 <!-- TOMBOL AKSI MODAL -->
@@ -445,6 +432,13 @@
         window.openedCatFromVehicleModal = false;
         window.currentModalUnits = [];
 
+        function normalizeUnitStatus(rawStatus) {
+            const s = String(rawStatus || 'tersedia').trim().toLowerCase();
+            if (s === 'habis' || s === 'disewa') return 'disewa';
+            if (s === 'maintenance' || s === '2') return 'maintenance';
+            return 'tersedia';
+        }
+
         function groupVehiclesByModel(rawVehicles) {
             const grouped = {};
             (rawVehicles || []).forEach(v => {
@@ -452,8 +446,7 @@
                 const groupKey = vName.trim().toLowerCase();
                 const vId = v.id || 0;
                 const vPlate = v.license_plate || '-';
-                const rawStatus = v.status || 'tersedia';
-                const vStatus = rawStatus === 'habis' ? 'disewa' : rawStatus;
+                const vStatus = normalizeUnitStatus(v.status);
 
                 const specParts = String(v.spec || '').split(' | ');
                 const vSpec = v.clean_spec ?? specParts[0] ?? '';
@@ -483,7 +476,12 @@
                 }
 
                 if (Array.isArray(v.units) && v.units.length > 0) {
-                    grouped[groupKey].units = v.units;
+                    grouped[groupKey].units = v.units.map(u => ({
+                        unit_id: u.unit_id ?? u.id ?? null,
+                        license_plate: u.license_plate || '-',
+                        color_year: u.color_year || '',
+                        status: normalizeUnitStatus(u.status),
+                    }));
                 } else {
                     grouped[groupKey].units.push({
                         unit_id: vId,
@@ -494,6 +492,30 @@
                 }
             });
             return Object.values(grouped);
+        }
+
+        let fleetRefreshSpinAngle = 0;
+
+        async function refreshFleetData() {
+            const btn  = document.getElementById('btn-refresh-fleet');
+            const icon = document.getElementById('icon-refresh-fleet');
+            if (!btn || btn.dataset.loading === '1') return;
+
+            btn.dataset.loading = '1';
+            btn.classList.add('scale-90', 'opacity-80');
+            fleetRefreshSpinAngle += 360;
+            if (icon) {
+                icon.style.transform = `rotate(${fleetRefreshSpinAngle}deg)`;
+            }
+
+            try {
+                await loadVehiclesAndCategoriesFromApi();
+            } finally {
+                setTimeout(() => {
+                    btn.classList.remove('scale-90', 'opacity-80');
+                    btn.dataset.loading = '0';
+                }, 250);
+            }
         }
 
         async function loadVehiclesAndCategoriesFromApi() {
@@ -964,7 +986,6 @@
 
             if (parsedUnits.length === 0) return;
 
-            // Jika baris pertama saat ini masih kosong (default tambah armada baru), ganti langsung
             const isOnlyEmptyPlaceholder = window.currentModalUnits.length === 1
                 && !window.currentModalUnits[0].unit_id
                 && !(window.currentModalUnits[0].license_plate || '').trim()
@@ -997,16 +1018,24 @@
                 ? (String(group.images[0]).startsWith('http') ? group.images[0] : `${STORAGE_BASE_URL}/${group.images[0]}`)
                 : 'https://placehold.co/120x90/f3f4f6/9ca3af?text=Unit';
 
-            const totalUnits  = group.units.length;
-            const availUnits  = group.units.filter(u => u.status === 'tersedia').length;
-            const rentedUnits = group.units.filter(u => u.status === 'disewa').length;
-            const maintUnits  = group.units.filter(u => u.status === 'maintenance').length;
+            const normalizedUnits = (group.units || []).map(u => ({
+                unit_id: u.unit_id ?? u.id ?? null,
+                license_plate: u.license_plate || '-',
+                color_year: u.color_year || '',
+                status: normalizeUnitStatus(u.status),
+            }));
+            group.units = normalizedUnits;
 
-            const allPlates = group.units.map(u => u.license_plate).join(' ');
-            const allColors = group.units.map(u => u.color_year || '').join(' ');
+            const totalUnits  = normalizedUnits.length;
+            const availUnits  = normalizedUnits.filter(u => u.status === 'tersedia').length;
+            const rentedUnits = normalizedUnits.filter(u => u.status === 'disewa').length;
+            const maintUnits  = normalizedUnits.filter(u => u.status === 'maintenance').length;
+
+            const allPlates = normalizedUnits.map(u => u.license_plate).join(' ');
+            const allColors = normalizedUnits.map(u => u.color_year || '').join(' ');
             const searchHaystack = `${group.name} ${allPlates} ${group.category_name} ${group.spec} ${allColors}`.toLowerCase();
 
-            const unitBadgesHtml = group.units.map(u => {
+            const unitBadgesHtml = normalizedUnits.map(u => {
                 const dotColor = u.status === 'tersedia'
                     ? 'bg-emerald-500'
                     : (u.status === 'maintenance' ? 'bg-amber-500' : 'bg-sky-500');
@@ -1103,6 +1132,14 @@
         async function submitVehicleFormAjax(e) {
             e.preventDefault();
 
+            // Pastikan setiap unit membaca nilai terakhir dari hidden select jika ada
+            window.currentModalUnits.forEach((u, i) => {
+                const selectInput = document.getElementById(`veh-unit-status-${i}`);
+                if (selectInput && u.status !== 'disewa') {
+                    u.status = normalizeUnitStatus(selectInput.value);
+                }
+            });
+
             const units = window.currentModalUnits.length > 0
                 ? window.currentModalUnits
                 : [{ unit_id: '', license_plate: '-', color_year: '', status: 'tersedia' }];
@@ -1146,29 +1183,7 @@
                     return;
                 }
 
-                const payload = json.data ?? json;
-                if (payload.group) {
-                    const tbody = document.querySelector('#vehicles-table tbody');
-                    const emptyRow = document.getElementById('fleet-empty-row');
-                    const destroyUrl = payload.destroy_url || `/api/admin/vehicles/${payload.group.id}`;
-                    const newRow = buildVehicleTableRowElement(payload.group, destroyUrl);
-
-                    const oldKey = payload.old_group_key || payload.group.group_key;
-                    const oldRow = tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(oldKey)}"]`)
-                        || tbody?.querySelector(`tr.vehicle-row[data-group-key="${CSS.escape(payload.group.group_key)}"]`);
-
-                    if (oldRow) {
-                        oldRow.replaceWith(newRow);
-                    } else if (emptyRow) {
-                        tbody.insertBefore(newRow, emptyRow);
-                    } else if (tbody) {
-                        tbody.appendChild(newRow);
-                    }
-                    updateTotalFleetCounter();
-                } else {
-                    await loadVehiclesAndCategoriesFromApi();
-                }
-
+                await loadVehiclesAndCategoriesFromApi();
                 RentalinUI.closeModal('vehicleFormModal');
 
                 RentalinPopup.show({
@@ -1294,6 +1309,9 @@
             document.getElementById('veh-price').value = vehicleGroup?.price_per_day || '';
             document.getElementById('veh-spec').value = vehicleGroup?.spec || '';
 
+            const bulkInput = document.getElementById('veh-bulk-units-input');
+            if (bulkInput) bulkInput.value = '';
+
             const fileInput = document.getElementById('veh-images');
             if (fileInput) fileInput.value = '';
 
@@ -1310,7 +1328,12 @@
             renderCategoryListAndDropdowns(targetCatId);
 
             if (vehicleGroup && Array.isArray(vehicleGroup.units) && vehicleGroup.units.length > 0) {
-                window.currentModalUnits = JSON.parse(JSON.stringify(vehicleGroup.units));
+                window.currentModalUnits = vehicleGroup.units.map(u => ({
+                    unit_id: u.unit_id ?? u.id ?? null,
+                    license_plate: u.license_plate || '',
+                    color_year: u.color_year || '',
+                    status: normalizeUnitStatus(u.status),
+                }));
             } else {
                 window.currentModalUnits = [{
                     unit_id: null,

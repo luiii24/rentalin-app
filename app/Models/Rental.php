@@ -4,7 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -48,6 +51,18 @@ class Rental extends Model
         return $this->belongsTo(Vehicle::class);
     }
 
+    public function items(): HasMany
+    {
+        return $this->hasMany(RentalItem::class);
+    }
+
+    public function vehicles(): BelongsToMany
+    {
+        return $this->belongsToMany(Vehicle::class, 'rental_items')
+            ->withPivot(['price_per_day', 'duration_days', 'subtotal'])
+            ->withTimestamps();
+    }
+
     public function admin(): BelongsTo
     {
         return $this->belongsTo(User::class, 'admin_id');
@@ -58,7 +73,34 @@ class Rental extends Model
         return $this->hasOne(Payment::class);
     }
 
-    // Alias kompatibel dengan view invoice.blade.php & transactions.blade.php
+    public function getAllVehiclesAttribute(): Collection
+    {
+        if ($this->relationLoaded('items') && $this->items->isNotEmpty()) {
+            return $this->items->map(fn ($item) => $item->vehicle)->filter()->values();
+        }
+
+        if ($this->items()->exists()) {
+            return $this->items()->with('vehicle')->get()->map(fn ($item) => $item->vehicle)->filter()->values();
+        }
+
+        return collect([$this->vehicle])->filter()->values();
+    }
+
+    public function getSummaryVehicleNameAttribute(): string
+    {
+        $vehicles = $this->all_vehicles;
+        if ($vehicles->isEmpty()) {
+            return 'Unit Armada';
+        }
+
+        $firstName = $vehicles->first()->name ?? 'Unit Armada';
+        $extraCount = $vehicles->count() - 1;
+
+        return $extraCount > 0
+            ? "{$firstName} (+{$extraCount} Unit Lainnya)"
+            : $firstName;
+    }
+
     public function getTotalAmountAttribute(): int
     {
         return (int) $this->total_price;
