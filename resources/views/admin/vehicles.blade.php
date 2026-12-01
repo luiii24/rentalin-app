@@ -944,7 +944,9 @@
                              class="w-12 h-10 rounded-xl object-cover bg-brand-canvas border border-gray-200/70 flex-shrink-0 mt-0.5">
                         <div class="min-w-0">
                             <span class="font-extrabold text-brand-ink text-xs sm:text-sm block">${escapeHtmlText(group.name)}</span>
-                            <p class="text-[11px] text-gray-400 mt-0.5 truncate">${escapeHtmlText(group.spec)}</p>
+                            <p title="${escapeHtmlText(group.spec)}" class="text-[11px] text-gray-400 mt-0.5 truncate max-w-[240px] sm:max-w-xs">
+                                ${escapeHtmlText(group.spec.length > 55 ? group.spec.slice(0, 55) + '...' : group.spec)}
+                            </p>
                             <div class="row-unit-badges flex flex-wrap items-center gap-1.5 mt-1.5">${unitBadgesHtml}</div>
                         </div>
                     </div>
