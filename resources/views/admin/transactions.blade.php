@@ -11,6 +11,12 @@
             $isCompleted = $statusRaw === 'completed';
             $isPickedUp  = in_array($statusRaw, ['active', 'completed', 'disewa', 'aktif', 'selesai']);
             $isPaid      = ($r->payment?->payment_status === 'paid') || $isPickedUp;
+            $rawMethod   = (string) ($r->payment?->payment_method ?? '');
+            $isRejected  = !$isPaid && (
+                str_starts_with($rawMethod, 'QRIS_REJECTED') ||
+                ($r->payment?->payment_status === 'expired') ||
+                $statusRaw === 'cancelled'
+            );
 
             $proofRaw = $r->payment_proof ?? null;
             $proofUrl = null;
@@ -32,6 +38,7 @@
                 'total_amount'    => (int) ($r->total_price ?? 0),
                 'payment_proof'   => $proofUrl,
                 'is_paid'         => $isPaid,
+                'is_rejected'     => $isRejected,
                 'is_picked_up'    => $isPickedUp,
                 'is_completed'    => $isCompleted,
                 'collateral_type' => $r->collateral_type ?? null,
@@ -170,12 +177,20 @@
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-            <x-search-bar
-                id="tx-search-input"
-                placeholder="Cari kode, penyewa, unit, plat..."
-                oninput="filterTransactionsTable"
-                widthClass="w-full sm:w-72"
-            />
+                <button type="button" id="btn-refresh-transactions" onclick="refreshTransactionsData()"
+                    title="Muat Ulang Data Transaksi"
+                    class="w-10 h-10 rounded-full bg-white hover:bg-brand-canvas/80 active:scale-90 text-brand-ink border border-gray-200/80 dark:border-white/10 shadow-2xs flex items-center justify-center transition-all duration-150 cursor-pointer flex-shrink-0">
+                    <i id="icon-refresh-transactions" class="bi bi-arrow-clockwise text-base transition-transform duration-500"></i>
+                </button>
+
+                <div class="flex-1 sm:flex-initial">
+                    <x-search-bar
+                        id="tx-search-input"
+                        placeholder="Cari kode, penyewa, unit, plat..."
+                        oninput="filterTransactionsTable"
+                        widthClass="w-full sm:w-72"
+                    />
+                </div>
 
             <div class="flex items-center gap-2.5">
                 <div class="w-44">
@@ -212,14 +227,16 @@
         ['label' => 'Aksi', 'sortable' => false, 'align' => 'right'],
     ]">
         @foreach($normalizedRentals as $item)
-            @php
+           @php
                 $rowState = $item['is_completed']
                     ? 'selesai'
                     : ($item['is_picked_up']
                         ? 'disewa'
                         : ($item['is_paid']
                             ? 'siap_diambil'
-                            : (!empty($item['payment_proof']) ? 'menunggu_konfirmasi' : 'menunggu_pembayaran')));
+                            : (!empty($item['is_rejected'])
+                                ? 'ditolak'
+                                : (!empty($item['payment_proof']) ? 'menunggu_konfirmasi' : 'menunggu_pembayaran'))));
                 $searchHaystack = strtolower(
                     $item['booking_code'] . ' ' .
                     $item['customer_name'] . ' ' .
@@ -265,6 +282,8 @@
                         <x-badge variant="success" :dot="true" class="row-status-badge">Sedang Disewa</x-badge>
                     @elseif($rowState === 'siap_diambil')
                         <x-badge variant="success" :dot="true" class="row-status-badge">Siap Diambil</x-badge>
+                    @elseif($rowState === 'ditolak')
+                        <x-badge variant="danger" :dot="true" class="row-status-badge">Pembayaran Ditolak</x-badge>
                     @elseif($rowState === 'menunggu_konfirmasi')
                         <x-badge variant="info" :dot="true" class="row-status-badge">Menunggu Konfirmasi</x-badge>
                     @else
@@ -551,22 +570,6 @@
             return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menunggu Pembayaran</span>`;
         }
 
-        function buildStatusBadgeHtml(state) {
-            if (state === 'selesai') {
-                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300"><span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span> Selesai</span>`;
-            }
-            if (state === 'disewa') {
-                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Sedang Disewa</span>`;
-            }
-            if (state === 'siap_diambil') {
-                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Diambil</span>`;
-            }
-            if (state === 'menunggu_konfirmasi') {
-                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Menunggu Konfirmasi</span>`;
-            }
-            return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menunggu Pembayaran</span>`;
-        }
-
         function renderTransactionsTableFromCache() {
             const tbody = document.querySelector('#transactions-table tbody');
             const emptyRow = document.getElementById('tx-empty-row');
@@ -639,7 +642,31 @@
             filterTransactionsTable();
         }
 
-        async function loadTransactionsFromApi() {
+        let refreshSpinAngle = 0;
+
+        async function refreshTransactionsData() {
+            const btn  = document.getElementById('btn-refresh-transactions');
+            const icon = document.getElementById('icon-refresh-transactions');
+            if (!btn || btn.dataset.loading === '1') return;
+
+            btn.dataset.loading = '1';
+            btn.classList.add('scale-90', 'opacity-80');
+            refreshSpinAngle += 360;
+            if (icon) {
+                icon.style.transform = `rotate(${refreshSpinAngle}deg)`;
+            }
+
+            try {
+                await loadTransactionsFromApi(true);
+            } finally {
+                setTimeout(() => {
+                    btn.classList.remove('scale-90', 'opacity-80');
+                    btn.dataset.loading = '0';
+                }, 250);
+            }
+        }
+
+        async function loadTransactionsFromApi(preserveCurrentSelection = false) {
             try {
                 const res = await fetch('/api/admin/transactions', {
                     credentials: 'same-origin',
@@ -652,8 +679,11 @@
                 const rawList = payload.transactions ?? payload.rentals ?? (Array.isArray(payload) ? payload : []);
                 window.dashboardRentals = rawList.map(normalizeApiRental);
 
-                const requestedCode = String(@json($initialCode) || document.getElementById('scan-code-input')?.value || '').trim().toUpperCase();
-                const preselected = window.dashboardRentals.find(r => r.booking_code.toUpperCase() === requestedCode);
+                const activeCode = preserveCurrentSelection && window.selectedRental?.booking_code
+                    ? String(window.selectedRental.booking_code).toUpperCase()
+                    : String(document.getElementById('scan-code-input')?.value || '').trim().toUpperCase();
+
+                const preselected = window.dashboardRentals.find(r => r.booking_code.toUpperCase() === activeCode);
                 window.selectedRental = preselected || window.dashboardRentals[0] || null;
 
                 renderTransactionsTableFromCache();
@@ -795,8 +825,8 @@
                     badge.className = 'row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
                     badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Diambil';
                 } else if (state === 'ditolak') {
-                statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-red-500/15 text-red-600 dark:text-red-400';
-                statusBadge.innerText = 'Pembayaran Ditolak';
+                    badge.className = 'row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-red-500/15 text-red-600 dark:text-red-400';
+                    badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Pembayaran Ditolak';
                 } else if (state === 'menunggu_konfirmasi') {
                     badge.className = 'row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400';
                     badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Menunggu Konfirmasi';
@@ -916,7 +946,7 @@
 
         async function submitRejectPayment() {
             const rental = window.selectedRental;
-            if (!rental || rental.is_paid || !rental.payment_proof) return;
+            if (!rental || rental.is_paid || rental.is_rejected || !rental.payment_proof) return;
 
             const btn = document.getElementById('btn-reject-legal-payment');
             if (btn) {
@@ -939,12 +969,11 @@
                     return;
                 }
 
-                rental.payment_proof = null;
                 rental.is_rejected = true;
                 rental.is_paid = false;
                 RentalinUI.closeModal('confirmPaymentModal');
                 renderSelectedRentalPanel();
-                notifyPopup('warning', 'Bukti Pembayaran Ditolak', data.message || `Bukti pembayaran nota ${rental.booking_code} ditolak.`);
+                notifyPopup('success', 'Bukti Pembayaran Ditolak', data.message || `Bukti pembayaran nota ${rental.booking_code} ditolak.`);
             } catch (err) {
                 notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat menolak bukti pembayaran.');
             } finally {
