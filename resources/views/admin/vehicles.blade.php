@@ -175,7 +175,9 @@
                              class="w-12 h-10 rounded-xl object-cover bg-brand-canvas border border-gray-200/70 flex-shrink-0 mt-0.5">
                         <div class="min-w-0">
                             <span class="font-extrabold text-brand-ink text-xs sm:text-sm block">{{ $group['name'] }}</span>
-                            <p class="text-[11px] text-gray-400 mt-0.5 truncate">{{ $group['spec'] }}</p>
+                            <p title="{{ $group['spec'] }}" class="text-[11px] text-gray-400 mt-0.5 truncate max-w-[240px] sm:max-w-xs">
+                                {{ \Illuminate\Support\Str::limit($group['spec'], 55) }}
+                            </p>
                             <div class="row-unit-badges flex flex-wrap items-center gap-1.5 mt-1.5">
                                 @foreach($group['units'] as $u)
                                     <span class="inline-flex items-center gap-1 font-mono text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-brand-canvas border border-gray-200/80 text-brand-ink">
