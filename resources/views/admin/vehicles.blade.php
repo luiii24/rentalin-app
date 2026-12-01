@@ -329,6 +329,55 @@
                     </div>
 
                     <div id="vehicle-units-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+                    <!-- BAGIAN 2: DAFTAR UNIT FISIK DI BAWAH FORM GLOBAL -->
+                <div class="pt-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-brand-ink flex items-center gap-2">
+                                <span>Daftar Unit Fisik</span>
+                                <span id="veh-unit-summary-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-600">
+                                    1 Tersedia / 1 Unit
+                                </span>
+                            </h4>
+                            <p class="text-[11px] text-gray-400">Setiap unit memiliki plat nomor, warna/tahun, dan kondisi kesiapan unit</p>
+                        </div>
+
+                        <button type="button" onclick="addVehicleUnitRow()"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-brand-pinkSoft hover:bg-brand-pink text-brand-pink hover:text-white text-xs font-extrabold transition cursor-pointer">
+                            <i class="bi bi-plus-circle-fill"></i> Tambah Unit
+                        </button>
+                    </div>
+
+                    <!-- INPUT MASSAL UNIT (BULK) -->
+                    <div class="mb-3 p-3.5 rounded-2xl bg-brand-canvas/60 border border-dashed border-gray-300/90">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                            <label for="veh-bulk-units-input" class="text-[11px] font-extrabold text-brand-ink flex items-center gap-1.5">
+                                <i class="bi bi-list-ul text-brand-pink"></i>
+                                <span>Input Banyak Unit Sekaligus</span>
+                            </label>
+                            <span class="text-[10px] text-gray-400 font-mono">
+                                Format: <strong class="text-brand-ink">Plat | Warna &amp; Tahun | 1/2</strong> (1 = Tersedia, 2 = Maintenance)
+                            </span>
+                        </div>
+
+                        <textarea id="veh-bulk-units-input" rows="3"
+                            onkeydown="if((event.ctrlKey || event.metaKey) && event.key === 'Enter'){ event.preventDefault(); applyBulkVehicleUnits(); }"
+                            placeholder="L 3221 BH | Hitam &amp; 2022 | 1&#10;B 8712 KDA | Putih &amp; 2023 | 2&#10;N 9012 AB | Silver &amp; 2021 | 1"
+                            class="w-full rounded-xl px-3.5 py-2.5 text-xs font-mono font-semibold !bg-white border border-gray-200 focus:border-brand-pink focus:outline-none leading-relaxed"></textarea>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+                            <span class="text-[10px] text-gray-400">
+                                Pisahkan tiap unit dengan baris baru (<kbd class="px-1.5 py-0.5 rounded bg-white border border-gray-200 text-[9px] font-mono">Enter</kbd>).
+                            </span>
+                            <button type="button" onclick="applyBulkVehicleUnits()"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-brand-yellow hover:opacity-90 active:scale-95 text-[#1E1E1E] text-[11px] font-extrabold transition cursor-pointer">
+                                <i class="bi bi-arrow-down-circle-fill"></i> Masukkan ke Daftar Unit
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="vehicle-units-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+                </div>
                 </div>
 
                 <!-- TOMBOL AKSI MODAL -->
@@ -880,6 +929,66 @@
             if (window.currentModalUnits.length <= 1) return;
             if (window.currentModalUnits[index]?.status === 'disewa') return;
             window.currentModalUnits.splice(index, 1);
+            renderVehicleUnitsList();
+        }
+
+        function applyBulkVehicleUnits() {
+            const textarea = document.getElementById('veh-bulk-units-input');
+            const rawText = (textarea?.value || '').trim();
+            if (!rawText) return;
+
+            const lines = rawText
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(Boolean);
+
+            const parsedUnits = [];
+            lines.forEach(line => {
+                const parts = line.split('|').map(p => p.trim());
+                const plate = (parts[0] || '').toUpperCase();
+                if (!plate) return;
+
+                const colorYear = parts[1] || '';
+                const statusCode = String(parts[2] || '1').toLowerCase();
+                const status = (statusCode === '2' || statusCode === 'maintenance')
+                    ? 'maintenance'
+                    : 'tersedia';
+
+                parsedUnits.push({
+                    unit_id: null,
+                    license_plate: plate,
+                    color_year: colorYear,
+                    status: status,
+                });
+            });
+
+            if (parsedUnits.length === 0) return;
+
+            // Jika baris pertama saat ini masih kosong (default tambah armada baru), ganti langsung
+            const isOnlyEmptyPlaceholder = window.currentModalUnits.length === 1
+                && !window.currentModalUnits[0].unit_id
+                && !(window.currentModalUnits[0].license_plate || '').trim()
+                && !(window.currentModalUnits[0].color_year || '').trim();
+
+            if (isOnlyEmptyPlaceholder) {
+                window.currentModalUnits = parsedUnits;
+            } else {
+                parsedUnits.forEach(newUnit => {
+                    const existingIdx = window.currentModalUnits.findIndex(
+                        u => String(u.license_plate || '').trim().toUpperCase() === newUnit.license_plate
+                    );
+                    if (existingIdx !== -1) {
+                        window.currentModalUnits[existingIdx].color_year = newUnit.color_year;
+                        if (window.currentModalUnits[existingIdx].status !== 'disewa') {
+                            window.currentModalUnits[existingIdx].status = newUnit.status;
+                        }
+                    } else {
+                        window.currentModalUnits.push(newUnit);
+                    }
+                });
+            }
+
+            textarea.value = '';
             renderVehicleUnitsList();
         }
 
