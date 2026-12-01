@@ -5,11 +5,20 @@
 @section('content')
     <!-- ================= HERO BANNER DENGAN GELOMBANG ORGANIK ================= -->
     <div class="relative bg-brand-canvas overflow-hidden">
-        <!-- Aksen Blok Kuning & Pink di Sudut -->
-        <div class="absolute -left-14 -top-10 sm:-left-20 sm:top-8 w-40 h-40 sm:w-64 md:w-72 sm:h-64 md:h-72 rounded-full bg-brand-yellow/90 pointer-events-none transition-all"></div>
-        <div class="absolute -right-14 -bottom-6 sm:-right-24 sm:-bottom-10 w-44 h-44 sm:w-72 md:w-80 sm:h-72 md:h-80 rounded-full bg-brand-pink/90 pointer-events-none transition-all"></div>
-        <div class="absolute right-8 top-6 sm:right-16 sm:top-10 w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-brand-yellow/25 pointer-events-none"></div>
+        <!-- Aksen Blok Kuning & Pink + Asset Kendaraan di Sudut -->
+        <div class="absolute -left-14 -top-10 sm:-left-20 sm:top-8 w-40 h-40 sm:w-64 md:w-72 sm:h-64 md:h-72 pointer-events-none transition-all">
+            <div class="w-full h-full rounded-full bg-brand-yellow/90"></div>
+            <img src="{{ asset('kiri.png') }}" alt="Kendaraan Kiri"
+                 class="absolute left-8 sm:left-12 md:left-14 bottom-2 sm:bottom-3 w-48 sm:w-72 md:w-80 max-w-none h-auto object-contain drop-shadow-md">
+        </div>
 
+        <div class="absolute -right-14 -bottom-6 sm:-right-24 sm:-bottom-10 w-44 h-44 sm:w-72 md:w-80 sm:h-72 md:h-80 pointer-events-none transition-all">
+            <div class="w-full h-full rounded-full bg-brand-pink/90"></div>
+            <img src="{{ asset('kanan.png') }}" alt="Kendaraan Kanan"
+                 class="absolute right-8 sm:right-14 md:right-16 bottom-6 sm:bottom-10 md:bottom-12 w-52 sm:w-80 md:w-96 max-w-none h-auto object-contain drop-shadow-md">
+        </div>
+
+        <div class="absolute right-8 top-6 sm:right-16 sm:top-10 w-20 h-20 sm:w-32 sm:h-32 rounded-full bg-brand-yellow/25 pointer-events-none"></div>
         <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-24 sm:pt-20 sm:pb-32 text-center">
             <span class="inline-block bg-white/95 backdrop-blur-xs border border-gray-200/80 text-brand-ink text-[11px] font-extrabold uppercase tracking-wider px-4 py-1.5 rounded-full mb-5 shadow-2xs">
                 Sewa Mobil & Motor Tanpa Login
@@ -113,73 +122,67 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
                 <!-- Card 1 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute bottom-1 left-1 w-7 h-7 bg-brand-yellow rounded-lg"></span>
-                        <i class="fa-solid fa-bolt relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-yellow flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-solid fa-bolt text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Tanpa Login / Daftar</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Tanpa Login / Daftar</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Langsung isi jadwal dan data penyewa dalam hitungan detik tanpa perlu membuat akun atau mengingat kata sandi.
                     </p>
                 </div>
 
                 <!-- Card 2 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute bottom-1 left-1 w-7 h-7 bg-brand-yellow rounded-lg"></span>
-                        <i class="fa-solid fa-qrcode relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-yellow flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-solid fa-qrcode text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Nota PDF & QRIS</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Nota PDF & QRIS</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Dapatkan nota digital berisi kode pembayaran QRIS dan barcode pengambilan yang bisa langsung disimpan sebagai PDF.
                     </p>
                 </div>
 
                 <!-- Card 3 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute bottom-1 left-1 w-7 h-7 bg-brand-yellow rounded-lg"></span>
-                        <i class="fa-regular fa-images relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-yellow flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-regular fa-images text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Galeri Foto Detail</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Galeri Foto Detail</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Periksa kondisi bodi kendaraan dari tampak depan, samping, hingga interior sebelum melakukan pemesanan.
                     </p>
                 </div>
 
                 <!-- Card 4 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute top-1 right-1 w-7 h-7 bg-brand-pink/80 rounded-lg"></span>
-                        <i class="fa-solid fa-layer-group relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-pink/80 flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-solid fa-layer-group text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Stok Real-Time</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Stok Real-Time</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Ketersediaan unit diperbarui secara otomatis setiap kali terjadi transaksi atau pengembalian armada.
                     </p>
                 </div>
 
                 <!-- Card 5 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute top-1 right-1 w-7 h-7 bg-brand-pink/80 rounded-lg"></span>
-                        <i class="fa-solid fa-id-card relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-pink/80 flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-solid fa-id-card text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Verifikasi Cepat</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Verifikasi Cepat</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Cukup tunjukkan barcode nota dan titipkan KTP asli di lokasi untuk serah terima kunci tanpa antre lama.
                     </p>
                 </div>
 
                 <!-- Card 6 -->
-                <div class="bg-white rounded-3xl p-6 sm:p-7 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300">
-                    <div class="relative w-14 h-14 mx-auto mb-4 flex items-center justify-center">
-                        <span class="absolute top-1 right-1 w-7 h-7 bg-brand-pink/80 rounded-lg"></span>
-                        <i class="fa-solid fa-tags relative z-10 text-2xl text-brand-ink"></i>
+                <div class="relative overflow-hidden bg-white rounded-3xl p-6 sm:p-7 pt-14 sm:pt-16 text-center shadow-2xs hover:shadow-md border border-gray-100/80 transition duration-300 group">
+                    <div class="absolute -top-7 -right-7 w-28 h-28 rounded-full bg-brand-pink/80 flex items-end justify-start pl-7 pb-7 pointer-events-none transition-transform duration-300 group-hover:scale-105">
+                        <i class="fa-solid fa-tags text-3xl text-brand-ink"></i>
                     </div>
-                    <h3 class="font-bold text-base text-brand-ink mb-2">Tarif Harian Jelas</h3>
-                    <p class="text-xs text-gray-500 leading-relaxed">
+                    <h3 class="relative z-10 font-bold text-base text-brand-ink mb-2">Tarif Harian Jelas</h3>
+                    <p class="relative z-10 text-xs text-gray-500 leading-relaxed">
                         Harga sewa transparan per hari dengan kalkulasi total otomatis sejak awal sebelum nota diterbitkan.
                     </p>
                 </div>
