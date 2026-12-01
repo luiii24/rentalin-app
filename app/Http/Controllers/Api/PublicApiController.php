@@ -178,7 +178,16 @@ class PublicApiController extends Controller
             }
         }
 
+        $rawMethod  = (string) ($rental->payment?->payment_method ?? 'QRIS');
+        $isRejected = str_starts_with($rawMethod, 'QRIS_REJECTED')
+            || $rental->status === 'cancelled'
+            || $rental->payment?->payment_status === 'expired';
+
         $proofRaw = $rental->payment?->proof_image;
+        if (!$proofRaw && str_contains($rawMethod, '|')) {
+            $proofRaw = trim(explode('|', $rawMethod, 2)[1]) ?: null;
+        }
+
         $proofUrl = $proofRaw
             ? (str_starts_with($proofRaw, 'http') ? $proofRaw : asset('storage/' . $proofRaw))
             : null;
@@ -186,10 +195,11 @@ class PublicApiController extends Controller
         return response()->json([
             'success' => true,
             'data'    => [
-                'rental'            => $rental,
-                'payment_proof_url' => $proofUrl,
-                'store_qris_url'    => $storeQrisUrl,
-                'invoice_url'       => route('booking.invoice', $rental->booking_code),
+                'rental'              => $rental,
+                'payment_proof_url'   => $proofUrl,
+                'is_payment_rejected' => $isRejected,
+                'store_qris_url'      => $storeQrisUrl,
+                'invoice_url'         => route('booking.invoice', $rental->booking_code),
             ],
         ]);
     }
@@ -211,6 +221,17 @@ class PublicApiController extends Controller
             'amount'         => $rental->total_price,
             'payment_status' => 'unpaid',
         ]);
+
+        $isRejected = str_starts_with((string) $payment->payment_method, 'QRIS_REJECTED')
+            || $rental->status === 'cancelled'
+            || $payment->payment_status === 'expired';
+
+        if ($isRejected) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nota ini sudah ditolak dan tidak dapat diubah lagi. Silakan buat pesanan baru.',
+            ], 403);
+        }
 
         if ($payment->payment_status === 'paid' || !empty($payment->proof_image)) {
             return response()->json([

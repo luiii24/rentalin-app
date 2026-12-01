@@ -29,9 +29,10 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     // Transaksi & Scan QR
     Route::get('/transactions', [AdminApiController::class, 'transactions']);
     Route::post('/transactions/{code}/confirm-payment', [AdminApiController::class, 'confirmPayment']);
+    Route::post('/transactions/{code}/reject-payment', [AdminApiController::class, 'rejectPayment']);
     Route::post('/transactions/{code}/confirm-pickup', [AdminApiController::class, 'confirmPickup']);
     Route::post('/transactions/{code}/confirm-return', [AdminApiController::class, 'confirmReturn']);
-
+    
     // Kelola Armada & Kategori
     Route::get('/vehicles', [FleetApiController::class, 'index']);
     Route::post('/vehicles', [FleetApiController::class, 'storeVehicle']);

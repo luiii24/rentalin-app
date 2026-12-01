@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Nota Digital {{ $code ?? 'RNTL-DEMO01' }} - Rentalin</title>
     @include('partials.theme-engine')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -182,7 +183,9 @@
                     </div>
 
                     <div id="proof-preview-wrap" class="hidden flex-col items-center gap-2">
-                        <img id="proof-preview-img" src="" alt="Bukti Pembayaran" class="max-h-52 rounded-xl object-contain bg-brand-canvas">
+                       <img id="proof-preview-img" src="" alt="Bukti Pembayaran"
+                            onerror="if(this.getAttribute('src')) this.classList.add('hidden');"
+                            class="max-h-52 rounded-xl object-contain bg-brand-canvas">
                         <span id="proof-file-name" class="text-[11px] font-bold text-gray-500"></span>
                     </div>
                 </div>
@@ -331,10 +334,17 @@
                 renderBarcodeSvg(invoiceBookingCode);
                 renderQrisDisplay(qrisUrl, invoiceTotalAmount, invoiceBookingCode);
 
-                const statusRaw = String(rental.status || 'pending').toLowerCase();
-                const payStatus = String(rental.payment?.payment_status || 'unpaid').toLowerCase();
-                const isPaid    = payStatus === 'paid' || ['active', 'completed', 'disewa', 'selesai'].includes(statusRaw);
-                const isWaiting = !isPaid && Boolean(proofUrl);
+                const statusRaw  = String(rental.status || 'pending').toLowerCase();
+                const payStatus  = String(rental.payment?.payment_status || 'unpaid').toLowerCase();
+                const rawMethod  = String(rental.payment?.payment_method || '');
+                const isPaid     = payStatus === 'paid' || ['active', 'completed', 'disewa', 'selesai'].includes(statusRaw);
+                const isRejected = !isPaid && (
+                    Boolean(json.data.is_payment_rejected) ||
+                    rawMethod.startsWith('QRIS_REJECTED') ||
+                    statusRaw === 'cancelled' ||
+                    payStatus === 'expired'
+                );
+                const isWaiting  = !isPaid && !isRejected && Boolean(proofUrl);
 
                 const badge = document.getElementById('invoice-status-badge');
                 const icon  = document.getElementById('invoice-status-icon');
@@ -345,6 +355,34 @@
                     icon.className  = 'bi bi-check-circle-fill';
                     text.innerText  = 'STATUS: LUNAS (QRIS)';
                     applyLockedProofUI(proofUrl, 'Pembayaran sudah lunas dan terverifikasi', true);
+                } else if (isRejected) {
+                    badge.className = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide bg-red-500/15 text-red-600 dark:text-red-400';
+                    icon.className  = 'bi bi-x-circle-fill';
+                    text.innerText  = 'STATUS: PEMBAYARAN DITOLAK';
+
+                    // Sembunyikan QRIS agar penyewa tidak mentransfer ke nota yang sudah ditolak
+                    const qrisBox = document.getElementById('qris-display-container')?.closest('.bg-brand-canvas');
+                    if (qrisBox) qrisBox.classList.add('hidden');
+
+                    applyLockedProofUI(proofUrl, 'Bukti pembayaran ini telah ditolak oleh admin', false, true);
+
+                    // Ubah tampilan kunci menjadi mode Ditolak (Merah)
+                    const tag = document.getElementById('proof-uploaded-tag');
+                    if (tag) {
+                        tag.className = 'bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full';
+                        tag.innerText = 'Ditolak';
+                    }
+                    const subtitle = document.getElementById('proof-helper-subtitle');
+                    if (subtitle) {
+                        subtitle.innerText = 'Transaksi ini telah ditolak dan dibatalkan. Silakan buat pesanan baru dari katalog.';
+                        subtitle.classList.add('text-red-600', 'font-semibold');
+                    }
+                    const btn = document.getElementById('btn-submit-proof');
+                    if (btn) {
+                        btn.disabled = true;
+                        btn.className = 'w-full py-3 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 text-xs font-extrabold cursor-not-allowed';
+                        btn.innerText = 'Pembayaran Ditolak — Nota Tidak Berlaku';
+                    }
                 } else if (isWaiting) {
                     badge.className = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide bg-blue-500/15 text-blue-600 dark:text-blue-400';
                     icon.className  = 'bi bi-hourglass-split';
@@ -378,13 +416,15 @@
                 wrap.classList.remove('hidden');
                 wrap.classList.add('flex');
 
-                document.getElementById('proof-preview-img').src = evt.target.result;
+                const previewImg = document.getElementById('proof-preview-img');
+                previewImg.classList.remove('hidden');
+                previewImg.src = evt.target.result;
                 document.getElementById('proof-file-name').innerText = `${file.name} (Klik untuk ganti sebelum dikirim)`;
             };
             reader.readAsDataURL(file);
         }
 
-        function applyLockedProofUI(imageUrl, captionText, isPaid = false) {
+        function applyLockedProofUI(imageUrl, captionText, isPaid = false, isRejected = false) {
             isProofLocked = true;
 
             document.getElementById('proof-reminder-banner')?.classList.add('hidden');
@@ -408,6 +448,7 @@
             if (imageUrl && wrap && previewImg) {
                 placeholder?.classList.add('hidden');
                 placeholder?.classList.remove('flex');
+                previewImg.classList.remove('hidden');
                 previewImg.src = imageUrl;
                 wrap.classList.remove('hidden');
                 wrap.classList.add('flex');
@@ -427,27 +468,33 @@
             if (subtitle) {
                 subtitle.innerText = isPaid
                     ? 'Pembayaran sudah lunas dan terverifikasi'
-                    : 'Bukti pembayaran sudah diunggah dan terkunci';
+                    : (isRejected ? 'Transaksi ini telah ditolak dan dibatalkan. Silakan buat pesanan baru dari katalog.' : 'Bukti pembayaran sudah diunggah dan terkunci');
             }
 
             if (tag) {
                 tag.classList.remove('hidden');
                 tag.className = isPaid
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full'
-                    : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full';
-                tag.innerText = isPaid ? 'Lunas' : 'Menunggu Konfirmasi';
+                    : (isRejected
+                        ? 'bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full'
+                        : 'bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[10px] font-extrabold px-2.5 py-1 rounded-full');
+                tag.innerText = isPaid ? 'Lunas' : (isRejected ? 'Ditolak' : 'Menunggu Konfirmasi');
             }
 
             if (btn) {
                 btn.disabled = true;
-                btn.className = 'w-full py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all';
-                btn.innerText = isPaid ? 'Pembayaran Sudah Lunas' : 'Bukti Pembayaran Sudah Diupload';
+                btn.className = isRejected
+                    ? 'w-full py-3 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 text-xs font-extrabold cursor-not-allowed transition-all'
+                    : 'w-full py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all';
+                btn.innerText = isPaid
+                    ? 'Pembayaran Sudah Lunas'
+                    : (isRejected ? 'Pembayaran Ditolak — Nota Tidak Berlaku' : 'Bukti Pembayaran Sudah Diupload');
             }
 
             const badge = document.getElementById('invoice-status-badge');
             const icon  = document.getElementById('invoice-status-icon');
             const text  = document.getElementById('invoice-status-text');
-            if (!isPaid && badge && icon && text) {
+            if (!isPaid && !isRejected && badge && icon && text) {
                 badge.className = 'inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide bg-blue-500/15 text-blue-600 dark:text-blue-400';
                 icon.className  = 'bi bi-hourglass-split';
                 text.innerText  = 'STATUS: MENUNGGU KONFIRMASI';
@@ -462,6 +509,7 @@
             if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
 
             const btn = document.getElementById('btn-submit-proof');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
             const formData = new FormData();
             formData.append('payment_proof', fileInput.files[0]);
 
@@ -471,8 +519,10 @@
             try {
                 const res = await fetch(`/api/bookings/${encodeURIComponent(invoiceBookingCode)}/payment-proof`, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
                     },
                     body: formData,
                 });

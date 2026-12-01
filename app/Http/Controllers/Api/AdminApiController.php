@@ -129,6 +129,51 @@ class AdminApiController extends Controller
         ]);
     }
 
+    public function rejectPayment(string $code)
+    {
+        $rental = Rental::with(['payment', 'vehicle'])
+            ->where('booking_code', strtoupper(trim($code)))
+            ->firstOrFail();
+
+        if ($rental->payment?->payment_status === 'paid') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pembayaran yang sudah dinyatakan sah tidak dapat ditolak.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($rental) {
+            if ($rental->payment) {
+                $rawMethod = (string) ($rental->payment->payment_method ?? '');
+                $proofPath = str_contains($rawMethod, '|')
+                    ? trim(explode('|', $rawMethod, 2)[1])
+                    : null;
+
+                $rental->payment->update([
+                    'payment_method' => $proofPath ? ('QRIS_REJECTED|' . $proofPath) : 'QRIS_REJECTED',
+                    'payment_status' => 'expired',
+                    'paid_at'        => null,
+                ]);
+            }
+
+            if (Auth::check()) {
+                $rental->update(['admin_id' => Auth::id()]);
+            }
+
+            if ($rental->vehicle && $rental->vehicle->status !== 'maintenance') {
+                $rental->vehicle->update([
+                    'available_stock' => 1,
+                    'status'          => 'tersedia',
+                ]);
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Pembayaran nota {$rental->booking_code} ditolak secara permanen dan stok unit telah dikembalikan.",
+        ]);
+    }
+
     public function confirmPickup(Request $request, string $code)
     {
         $validated = $request->validate([
@@ -221,7 +266,17 @@ class AdminApiController extends Controller
         $isPickedUp  = in_array($statusRaw, ['active', 'completed', 'disewa', 'aktif', 'selesai']);
         $isPaid      = ($r->payment?->payment_status === 'paid') || $isPickedUp;
 
+        $rawMethod   = (string) ($r->payment?->payment_method ?? '');
+        $isRejected  = !$isPaid && (
+            str_starts_with($rawMethod, 'QRIS_REJECTED') ||
+            ($r->payment?->payment_status === 'expired') ||
+            $statusRaw === 'cancelled'
+        );
+
         $proofRaw = $r->payment?->proof_image;
+        if (empty($proofRaw) && str_contains($rawMethod, '|')) {
+            $proofRaw = trim(explode('|', $rawMethod, 2)[1]) ?: null;
+        }
         $proofUrl = !empty($proofRaw)
             ? ((str_starts_with($proofRaw, 'http') || str_starts_with($proofRaw, 'data:')) ? $proofRaw : asset('storage/' . $proofRaw))
             : null;
@@ -238,6 +293,7 @@ class AdminApiController extends Controller
             'total_amount'    => (int) $r->total_price,
             'payment_proof'   => $proofUrl,
             'is_paid'         => $isPaid,
+            'is_rejected'     => $isRejected,
             'is_picked_up'    => $isPickedUp,
             'is_completed'    => $isCompleted,
             'collateral_type' => $r->collateral_type ?? null,

@@ -192,6 +192,7 @@
                             'siap_diambil' => 'Lunas / Siap Diambil',
                             'disewa' => 'Sedang Disewa',
                             'selesai' => 'Selesai',
+                            'ditolak' => 'Pembayaran Ditolak',
                         ]"
                         selected="all"
                         onchange="filterTransactionsTable"
@@ -353,14 +354,18 @@
                 </span>
             </label>
 
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2">
                 <button type="button" onclick="RentalinUI.closeModal('confirmPaymentModal')"
-                    class="flex-1 py-3 rounded-full bg-brand-canvas hover:opacity-85 text-brand-ink text-xs font-extrabold transition cursor-pointer">
-                    Tidak
+                    class="py-3 px-4 rounded-full bg-brand-canvas hover:opacity-85 text-brand-ink text-xs font-extrabold transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" id="btn-reject-legal-payment" onclick="submitRejectPayment()"
+                    class="flex-1 py-3 px-3 rounded-full bg-brand-pinkSoft hover:bg-brand-pink text-brand-pink hover:text-white text-xs font-extrabold transition cursor-pointer">
+                    Tolak Bukti
                 </button>
                 <button type="button" id="btn-submit-legal-payment" onclick="submitConfirmPayment()" disabled
-                    class="flex-[2] py-3 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all">
-                    Ya, Konfirmasi Sah
+                    class="flex-[1.5] py-3 px-4 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold cursor-not-allowed transition-all">
+                    Konfirmasi Sah
                 </button>
             </div>
         </div>
@@ -464,6 +469,13 @@
             const isCompleted = Boolean(r.is_completed) || statusRaw === 'completed';
             const isPickedUp  = Boolean(r.is_picked_up) || ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
             const isPaid      = Boolean(r.is_paid) || (r.payment?.payment_status === 'paid') || isPickedUp;
+            const rawMethod   = String(r.payment?.payment_method || '');
+            const isRejected  = !isPaid && (
+                Boolean(r.is_rejected) ||
+                rawMethod.startsWith('QRIS_REJECTED') ||
+                r.payment?.payment_status === 'expired' ||
+                statusRaw === 'cancelled'
+            );
 
             let proofUrl = r.payment_proof_url || r.payment_proof || null;
             if (proofUrl && !String(proofUrl).startsWith('http') && !String(proofUrl).startsWith('data:')) {
@@ -482,6 +494,7 @@
                 total_amount:    Number(r.total_price ?? r.total_amount ?? 0),
                 payment_proof:   proofUrl,
                 is_paid:         isPaid,
+                is_rejected:     isRejected,
                 is_picked_up:    isPickedUp,
                 is_completed:    isCompleted,
                 collateral_type: r.collateral_type ?? null,
@@ -514,8 +527,28 @@
             if (rental.is_completed) return 'selesai';
             if (rental.is_picked_up) return 'disewa';
             if (rental.is_paid) return 'siap_diambil';
+            if (rental.is_rejected) return 'ditolak';
             if (rental.payment_proof) return 'menunggu_konfirmasi';
             return 'menunggu_pembayaran';
+        }
+
+        function buildStatusBadgeHtml(state) {
+            if (state === 'selesai') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300"><span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span> Selesai</span>`;
+            }
+            if (state === 'disewa') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Sedang Disewa</span>`;
+            }
+            if (state === 'siap_diambil') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Diambil</span>`;
+            }
+            if (state === 'ditolak') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-red-500/15 text-red-600 dark:text-red-400"><span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Pembayaran Ditolak</span>`;
+            }
+            if (state === 'menunggu_konfirmasi') {
+                return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Menunggu Konfirmasi</span>`;
+            }
+            return `<span class="row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-amber-500/15 text-amber-600 dark:text-amber-400"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menunggu Pembayaran</span>`;
         }
 
         function buildStatusBadgeHtml(state) {
@@ -666,11 +699,17 @@
                 colInfo.classList.add('hidden');
             }
 
+            // 1. ATUR TOMBOL KONFIRMASI PEMBAYARAN
             if (rental.is_paid) {
                 btnPay.disabled = true;
                 btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold whitespace-nowrap cursor-default';
                 iconPay.className = 'bi bi-check-circle-fill';
                 labelPay.innerText = 'Pembayaran';
+            } else if (rental.is_rejected) {
+                btnPay.disabled = true;
+                btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-red-500/15 text-red-600 dark:text-red-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed';
+                iconPay.className = 'bi bi-x-circle-fill';
+                labelPay.innerText = 'Ditolak';
             } else if (!rental.payment_proof) {
                 btnPay.disabled = true;
                 btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all';
@@ -678,11 +717,13 @@
                 labelPay.innerText = 'Konfirmasi Bayar';
             } else {
                 btnPay.disabled = false;
+                btnPay.removeAttribute('disabled');
                 btnPay.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover active:scale-95 text-white text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer';
                 iconPay.className = 'bi bi-check2-circle';
                 labelPay.innerText = 'Konfirmasi Bayar';
             }
 
+            // 2. ATUR TOMBOL KONFIRMASI PENGAMBILAN UNIT
             if (!rental.is_paid) {
                 btnPickup.disabled = true;
                 btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-gray-200 dark:bg-white/10 text-gray-400 text-xs font-extrabold whitespace-nowrap cursor-not-allowed transition-all';
@@ -695,11 +736,14 @@
                 labelPickup.innerText = 'Diambil';
             } else {
                 btnPickup.disabled = false;
+                btnPickup.removeAttribute('disabled');
+                btnPickup.removeAttribute('title');
                 btnPickup.className = 'w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-brand-yellow hover:opacity-90 active:scale-95 text-[#1E1E1E] text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer';
                 iconPickup.className = 'bi bi-key-fill';
                 labelPickup.innerText = 'Konfirmasi Ambil';
             }
 
+            // 3. ATUR TOMBOL PENGEMBALIAN UNIT
             if (btnReturn) {
                 if (rental.is_picked_up && !rental.is_completed) {
                     btnReturn.classList.remove('hidden');
@@ -708,6 +752,7 @@
                 }
             }
 
+            // 4. ATUR BADGE STATUS UTAMA
             if (state === 'selesai') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-gray-200/80 dark:bg-white/10 text-gray-600 dark:text-gray-300';
                 statusBadge.innerText = 'Sewa Selesai';
@@ -717,6 +762,9 @@
             } else if (state === 'siap_diambil') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
                 statusBadge.innerText = 'Siap Diambil';
+            } else if (state === 'ditolak') {
+                statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-red-500/15 text-red-600 dark:text-red-400';
+                statusBadge.innerText = 'Pembayaran Ditolak';
             } else if (state === 'menunggu_konfirmasi') {
                 statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-blue-500/15 text-blue-600 dark:text-blue-400';
                 statusBadge.innerText = 'Menunggu Konfirmasi';
@@ -746,6 +794,9 @@
                 } else if (state === 'siap_diambil') {
                     badge.className = 'row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
                     badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Siap Diambil';
+                } else if (state === 'ditolak') {
+                statusBadge.className = 'px-3 py-1 rounded-full text-[11px] font-extrabold uppercase bg-red-500/15 text-red-600 dark:text-red-400';
+                statusBadge.innerText = 'Pembayaran Ditolak';
                 } else if (state === 'menunggu_konfirmasi') {
                     badge.className = 'row-status-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap bg-blue-500/15 text-blue-600 dark:text-blue-400';
                     badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> Menunggu Konfirmasi';
@@ -860,6 +911,47 @@
                 notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat memproses pembayaran.');
             } finally {
                 btn.innerText = 'Ya, Konfirmasi Sah';
+            }
+        }
+
+        async function submitRejectPayment() {
+            const rental = window.selectedRental;
+            if (!rental || rental.is_paid || !rental.payment_proof) return;
+
+            const btn = document.getElementById('btn-reject-legal-payment');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = 'Menolak...';
+            }
+
+            try {
+                const res = await fetch(`/api/admin/transactions/${encodeURIComponent(rental.booking_code)}/reject-payment`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': window.TX_CSRF,
+                    },
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    notifyPopup('failed', 'Gagal Menolak', data.message || 'Gagal menolak bukti pembayaran.');
+                    return;
+                }
+
+                rental.payment_proof = null;
+                rental.is_rejected = true;
+                rental.is_paid = false;
+                RentalinUI.closeModal('confirmPaymentModal');
+                renderSelectedRentalPanel();
+                notifyPopup('warning', 'Bukti Pembayaran Ditolak', data.message || `Bukti pembayaran nota ${rental.booking_code} ditolak.`);
+            } catch (err) {
+                notifyPopup('failed', 'Kesalahan Jaringan', 'Terjadi kesalahan jaringan saat menolak bukti pembayaran.');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = 'Tolak Bukti';
+                }
             }
         }
 
