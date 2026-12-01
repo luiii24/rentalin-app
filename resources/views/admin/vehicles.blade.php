@@ -446,13 +446,21 @@
         }
 
         async function loadVehiclesAndCategoriesFromApi() {
+            const emptyRow = document.getElementById('fleet-empty-row');
             try {
                 const res = await fetch('/api/admin/vehicles', {
                     credentials: 'same-origin',
                     headers: { 'Accept': 'application/json' },
                 });
                 const json = await res.json();
-                if (!res.ok) return;
+                if (!res.ok) {
+                    if (emptyRow) {
+                        emptyRow.classList.remove('hidden');
+                        const td = emptyRow.querySelector('td');
+                        if (td) td.innerText = json.message || `Gagal memuat data armada (HTTP ${res.status}).`;
+                    }
+                    return;
+                }
 
                 const payload = json.data ?? json;
                 if (Array.isArray(payload.categories)) {
@@ -464,7 +472,6 @@
                 const groups = groupVehiclesByModel(rawVehicles);
 
                 const tbody = document.querySelector('#vehicles-table tbody');
-                const emptyRow = document.getElementById('fleet-empty-row');
                 if (tbody) {
                     tbody.querySelectorAll('tr.vehicle-row').forEach(r => r.remove());
 
@@ -485,7 +492,7 @@
                     updateTotalFleetCounter();
                 }
             } catch (err) {
-                const emptyRow = document.getElementById('fleet-empty-row');
+                console.error('loadVehiclesAndCategoriesFromApi error:', err);
                 if (emptyRow && document.querySelectorAll('#vehicles-table tbody tr.vehicle-row').length === 0) {
                     emptyRow.classList.remove('hidden');
                     const td = emptyRow.querySelector('td');
@@ -1204,7 +1211,19 @@
             RentalinUI.openModal('vehicleFormModal');
         }
 
-        renderCategoryListAndDropdowns();
-        loadVehiclesAndCategoriesFromApi();
+        function initFleetAdminPage() {
+            try {
+                renderCategoryListAndDropdowns();
+            } catch (e) {
+                console.error('Init dropdown error:', e);
+            }
+            loadVehiclesAndCategoriesFromApi();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initFleetAdminPage);
+        } else {
+            setTimeout(initFleetAdminPage, 0);
+        }
     </script>
 @endsection
