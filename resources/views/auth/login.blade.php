@@ -71,9 +71,8 @@
         <!-- Logo & Header -->
         <div class="text-center mb-7">
             <a href="{{ route('home') }}" class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-yellow text-[#1E1E1E] text-2xl mb-4 shadow-xs hover:scale-105 transition-transform">
-                <i class="bi bi-car-front-fill"></i>
             </a>
-            <h1 class="text-2xl font-extrabold text-brand-ink tracking-tight">Admin Rentalin</h1>
+            <h1 class="text-2xl font-extrabold text-brand-ink tracking-tight">Rentalin Admin.</h1>
             <p class="text-xs text-gray-500 mt-1">Masuk untuk mengelola armada, jadwal sewa, dan konfirmasi nota</p>
         </div>
 
@@ -130,8 +129,7 @@
 
             <button type="submit"
                 class="w-full mt-2 py-3.5 rounded-full bg-brand-pink hover:bg-brand-pinkHover text-white text-xs font-extrabold shadow-sm transition flex items-center justify-center gap-2">
-                <span>Masuk ke Dashboard</span>
-                <i class="bi bi-arrow-right"></i>
+                <span>Masuk</span>
             </button>
         </form>
     </div>

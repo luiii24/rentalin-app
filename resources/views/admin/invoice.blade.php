@@ -37,7 +37,7 @@
         <!-- HEADER BRAND -->
         <div class="text-center">
             <div class="inline-flex items-center justify-center gap-2 text-brand-ink font-extrabold text-xl tracking-tight">
-                <i class="bi bi-car-front-fill text-lg"></i>
+                <span class="material-symbols-rounded !text-[20px]">bath_public_large</span>
                 <span>RENTALIN</span>
             </div>
             <p class="text-[10px] font-bold uppercase tracking-[0.22em] text-gray-400 mt-1">

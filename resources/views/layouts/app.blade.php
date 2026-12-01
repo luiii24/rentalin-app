@@ -91,18 +91,10 @@
     <footer class="bg-white py-8 mt-auto transition-colors duration-300">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-gray-500">
             <div class="flex items-center gap-2">
-                <span class="w-6 h-6 rounded-full bg-brand-yellow flex items-center justify-center text-[#1E1E1E] text-[11px]">
-                    <i class="bi bi-car-front-fill"></i>
-                </span>
+                <span class="material-symbols-rounded !text-[20px]">bath_public_large</span>
                 <span class="font-extrabold text-brand-ink">Rentalin</span>
                 <span>&copy; {{ date('Y') }} Sewa Kendaraan Praktis.</span>
             </div>
-            <div class="flex items-center gap-5 font-bold">
-                <a href="{{ route('how-to-order') }}" data-public-spa class="hover:text-brand-pink transition">Cara Pesan</a>
-                <a href="{{ route('vehicles.catalog') }}" data-public-spa class="hover:text-brand-pink transition">Katalog Unit</a>
-                <a href="{{ route('login') }}" class="hover:text-brand-pink transition">Portal Admin</a>
-            </div>
-        </div>
     </footer>
 
     <!-- MODAL CEK NOTA DIGITAL -->
