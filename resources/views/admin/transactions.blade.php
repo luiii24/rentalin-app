@@ -461,18 +461,13 @@
 
         function normalizeApiRental(r) {
             const statusRaw   = String(r.status || 'pending').toLowerCase();
-            const isCompleted = statusRaw === 'completed';
-            const isPickedUp  = ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
-            const isPaid      = (r.payment?.payment_status === 'paid') || isPickedUp;
+            const isCompleted = Boolean(r.is_completed) || statusRaw === 'completed';
+            const isPickedUp  = Boolean(r.is_picked_up) || ['active', 'completed', 'disewa', 'aktif', 'selesai'].includes(statusRaw);
+            const isPaid      = Boolean(r.is_paid) || (r.payment?.payment_status === 'paid') || isPickedUp;
 
-            let proofUrl = r.payment_proof_url || null;
-            if (!proofUrl) {
-                const proofRaw = r.payment_proof || r.payment?.proof_image || r.payment?.proof_path || null;
-                if (proofRaw) {
-                    proofUrl = (String(proofRaw).startsWith('http') || String(proofRaw).startsWith('data:'))
-                        ? proofRaw
-                        : `${TX_STORAGE_BASE}/${proofRaw}`;
-                }
+            let proofUrl = r.payment_proof_url || r.payment_proof || null;
+            if (proofUrl && !String(proofUrl).startsWith('http') && !String(proofUrl).startsWith('data:')) {
+                proofUrl = `${TX_STORAGE_BASE}/${proofUrl}`;
             }
 
             return {

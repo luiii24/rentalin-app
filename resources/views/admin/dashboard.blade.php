@@ -258,7 +258,7 @@
                         </div>
                     </div>
                     <div class="flex items-center justify-between sm:justify-end gap-4">
-                        <span class="text-sm font-extrabold text-brand-ink">Rp {{ number_format($item->total_price, 0, ',', '.') }}</span>
+                        
                         <a href="{{ route('admin.transactions', ['code' => $item->booking_code]) }}" data-admin-spa
                            class="px-3.5 py-1.5 rounded-full bg-white text-brand-ink text-[11px] font-extrabold hover:opacity-85 transition">
                             Proses
@@ -372,7 +372,6 @@
                                             </div>
                                         </div>
                                         <div class="flex items-center justify-between sm:justify-end gap-4">
-                                            <span class="text-sm font-extrabold text-brand-ink">Rp ${Number(item.total_price || 0).toLocaleString('id-ID')}</span>
                                             <a href="${TRANSACTIONS_BASE_URL}?code=${encodeURIComponent(item.booking_code)}" data-admin-spa
                                                class="px-3.5 py-1.5 rounded-full bg-white text-brand-ink text-[11px] font-extrabold hover:opacity-85 transition">
                                                 Proses

@@ -631,6 +631,7 @@
             const errBox = document.getElementById('booking-api-error');
             const btn = document.getElementById('btn-submit-booking');
             const formData = new FormData(form);
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
 
             errBox.classList.add('hidden');
             btn.disabled = true;
@@ -639,8 +640,10 @@
             try {
                 const res = await fetch('/api/bookings', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
                     },
                     body: formData,
                 });
