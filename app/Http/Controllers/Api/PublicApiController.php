@@ -387,7 +387,7 @@ class PublicApiController extends Controller
             ],
         ]);
     }
-    //optimize
+    //optimize api
     public function uploadPaymentProof(Request $request, string $code)
     {
         $cleanCode = strtoupper(trim($code));
