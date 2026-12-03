@@ -18,12 +18,16 @@
                 $statusRaw === 'cancelled'
             );
 
-            $proofRaw = $r->payment_proof ?? null;
+            $storageDisk = config('filesystems.default', 'public');
+            $proofRaw    = $r->payment_proof ?? $r->payment?->proof_image ?? null;
+            if (empty($proofRaw) && str_contains($rawMethod, '|')) {
+                $proofRaw = trim(explode('|', $rawMethod, 2)[1]) ?: null;
+            }
             $proofUrl = null;
             if (!empty($proofRaw)) {
                 $proofUrl = (str_starts_with($proofRaw, 'http') || str_starts_with($proofRaw, 'data:'))
                     ? $proofRaw
-                    : asset('storage/' . $proofRaw);
+                    : \Illuminate\Support\Facades\Storage::disk($storageDisk)->url(ltrim($proofRaw, '/'));
             }
 
             $itemsList = [];
@@ -534,7 +538,7 @@
     </div>
 
     <script>
-        var TX_STORAGE_BASE = "{{ asset('storage') }}";
+        var TX_STORAGE_BASE = "{{ preg_replace('#/__probe__$#', '', \Illuminate\Support\Facades\Storage::disk(config('filesystems.default', 'public'))->url('__probe__')) }}";
 
         function escTxHtml(str) {
             return String(str || '').replace(/[&<>"']/g, m => ({

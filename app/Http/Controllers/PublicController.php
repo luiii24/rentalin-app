@@ -165,12 +165,17 @@ class PublicController extends Controller
             ->where('booking_code', $cleanCode)
             ->firstOrFail();
 
+        $disk         = config('filesystems.default', 'public');
         $storeQrisUrl = null;
-        foreach (Storage::disk('public')->files('settings') as $file) {
-            if (str_starts_with(basename($file), 'store-qris.')) {
-                $storeQrisUrl = asset('storage/' . $file) . '?v=' . Storage::disk('public')->lastModified($file);
-                break;
+        try {
+            foreach (Storage::disk($disk)->files('settings') as $file) {
+                if (str_starts_with(basename($file), 'store-qris.')) {
+                    $storeQrisUrl = Storage::disk($disk)->url(ltrim($file, '/')) . '?v=' . time();
+                    break;
+                }
             }
+        } catch (\Throwable $e) {
+            $storeQrisUrl = null;
         }
 
         return view('admin.invoice', [
@@ -204,7 +209,8 @@ class PublicController extends Controller
             'payment_proof' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
-        $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+        $disk = config('filesystems.default', 'public');
+        $path = $request->file('payment_proof')->store('payment_proofs', $disk);
 
         $payment->update([
             'payment_method' => 'QRIS|' . $path,

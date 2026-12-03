@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Vehicle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -34,6 +35,7 @@ class VehicleController extends Controller
             'units.*.status'          => ['required', 'in:tersedia,maintenance,disewa'],
         ]);
 
+        $disk          = config('filesystems.default', 'public');
         $originalName  = trim((string) ($request->input('original_name') ?: $request->input('name')));
         $existingGroup = Vehicle::whereRaw('LOWER(TRIM(name)) = ?', [strtolower($originalName)])->get();
 
@@ -41,7 +43,7 @@ class VehicleController extends Controller
         if ($request->hasFile('images')) {
             $uploaded = [];
             foreach ($request->file('images') as $file) {
-                $uploaded[] = $file->store('vehicles', 'public');
+                $uploaded[] = $file->store('vehicles', $disk);
             }
             if (count($uploaded) > 0) {
                 $imagePaths = $uploaded;
@@ -72,7 +74,6 @@ class VehicleController extends Controller
                     $vehicle = Vehicle::where('license_plate', $plate)->first();
                 }
 
-                // Jika unit sedang dalam masa sewa aktif, pertahankan status 'habis'
                 $hasActiveRental = $vehicle ? $vehicle->rentals()->where('status', 'active')->exists() : false;
                 if ($hasActiveRental || $uiStatus === 'disewa') {
                     $dbStatus   = 'habis';
@@ -116,8 +117,13 @@ class VehicleController extends Controller
             return $records;
         });
 
-        $first    = $savedVehicles[0];
-        $category = $first->category;
+        $first     = $savedVehicles[0];
+        $category  = $first->category;
+        $rawImages = is_array($first->images) ? $first->images : [];
+        $imageUrls = collect($rawImages)
+            ->map(fn ($img) => str_starts_with($img, 'http') ? $img : Storage::disk($disk)->url(ltrim($img, '/')))
+            ->values()
+            ->all();
 
         $groupPayload = [
             'id'            => $first->id,
@@ -128,7 +134,8 @@ class VehicleController extends Controller
             'category_slug' => $category?->slug ?? 'all',
             'price_per_day' => (int) $first->price_per_day,
             'spec'          => $first->clean_spec ?? explode(' | ', $first->spec ?? '')[0],
-            'images'        => is_array($first->images) ? $first->images : [],
+            'images'        => $rawImages,
+            'image_urls'    => $imageUrls,
             'units'         => collect($savedVehicles)->map(function ($u) {
                 return [
                     'unit_id'       => $u->id,

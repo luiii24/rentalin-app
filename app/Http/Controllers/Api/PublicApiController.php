@@ -16,6 +16,21 @@ use Illuminate\Support\Facades\Storage;
 
 class PublicApiController extends Controller
 {
+    private function storageUrl(?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        $disk = config('filesystems.default', 'public');
+
+        return Storage::disk($disk)->url(ltrim($path, '/'));
+    }
+
     private function groupVehiclesGeneral(Collection $rawVehicles): Collection
     {
         return $rawVehicles
@@ -27,7 +42,8 @@ class PublicApiController extends Controller
                 $unitWithImages = $units->first(fn ($u) => is_array($u->images) && count($u->images) > 0);
                 $images         = $unitWithImages ? $unitWithImages->images : [];
                 $imageUrls      = collect($images)
-                    ->map(fn ($img) => str_starts_with($img, 'http') ? $img : asset('storage/' . $img))
+                    ->map(fn ($img) => $this->storageUrl($img))
+                    ->filter()
                     ->values()
                     ->all();
 
@@ -78,7 +94,6 @@ class PublicApiController extends Controller
 
     public function storeBooking(Request $request)
     {
-        // Normalisasi items apabila dikirim sebagai JSON string dari FormData
         $rawItems = $request->input('items');
         if (is_string($rawItems)) {
             $decoded = json_decode($rawItems, true);
@@ -117,7 +132,6 @@ class PublicApiController extends Controller
             $pickupDateTime = Carbon::parse($validated['pickup_date'] . ' ' . $validated['pickup_time']);
         }
 
-        // Susun daftar permintaan unit (mendukung single maupun multi-unit dari keranjang)
         $requestedLines = [];
         if ($isMultiItem) {
             foreach ($validated['items'] as $row) {
@@ -156,7 +170,6 @@ class PublicApiController extends Controller
                     $maxDuration = $duration;
                 }
 
-                // Prioritaskan unit spesifik yang dipilih jika tersedia & belum diklaim
                 $pickedForLine = collect();
 
                 if (!in_array($referenceVehicle->id, $claimedVehicleIds, true)) {
@@ -172,7 +185,6 @@ class PublicApiController extends Controller
                     }
                 }
 
-                // Jika butuh lebih dari 1 unit (atau unit pertama sudah dipesan orang lain), ambil unit lain dengan model sama
                 $remainingNeeded = $neededQty - $pickedForLine->count();
                 if ($remainingNeeded > 0) {
                     $additionalUnits = Vehicle::whereRaw('LOWER(TRIM(name)) = ?', [$targetName])
@@ -325,12 +337,17 @@ class PublicApiController extends Controller
             ], 404);
         }
 
+        $disk         = config('filesystems.default', 'public');
         $storeQrisUrl = null;
-        foreach (Storage::disk('public')->files('settings') as $file) {
-            if (str_starts_with(basename($file), 'store-qris.')) {
-                $storeQrisUrl = asset('storage/' . $file) . '?v=' . Storage::disk('public')->lastModified($file);
-                break;
+        try {
+            foreach (Storage::disk($disk)->files('settings') as $file) {
+                if (str_starts_with(basename($file), 'store-qris.')) {
+                    $storeQrisUrl = $this->storageUrl($file) . '?v=' . time();
+                    break;
+                }
             }
+        } catch (\Throwable $e) {
+            $storeQrisUrl = null;
         }
 
         $rawMethod  = (string) ($rental->payment?->payment_method ?? 'QRIS');
@@ -343,11 +360,8 @@ class PublicApiController extends Controller
             $proofRaw = trim(explode('|', $rawMethod, 2)[1]) ?: null;
         }
 
-        $proofUrl = $proofRaw
-            ? (str_starts_with($proofRaw, 'http') ? $proofRaw : asset('storage/' . $proofRaw))
-            : null;
-
-        $items = $this->buildRentalItemsPayload($rental);
+        $proofUrl = $this->storageUrl($proofRaw);
+        $items    = $this->buildRentalItemsPayload($rental);
 
         return response()->json([
             'success' => true,
@@ -407,7 +421,8 @@ class PublicApiController extends Controller
             'payment_proof' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
-        $path = $request->file('payment_proof')->store('payment_proofs', 'public');
+        $disk = config('filesystems.default', 'public');
+        $path = $request->file('payment_proof')->store('payment_proofs', $disk);
 
         $payment->update([
             'payment_method' => 'QRIS|' . $path,
@@ -416,7 +431,7 @@ class PublicApiController extends Controller
         return response()->json([
             'success'           => true,
             'message'           => 'Bukti pembayaran berhasil diunggah. Menunggu konfirmasi admin.',
-            'payment_proof_url' => asset('storage/' . $path),
+            'payment_proof_url' => $this->storageUrl($path),
         ]);
     }
 
@@ -456,7 +471,6 @@ class PublicApiController extends Controller
             }
         }
 
-        // Fallback untuk transaksi lama yang hanya menggunakan rentals.vehicle_id
         $v = $rental->vehicle;
         if (!$v) {
             return [];

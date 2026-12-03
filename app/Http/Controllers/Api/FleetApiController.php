@@ -43,11 +43,15 @@ class FleetApiController extends Controller
         $originalName  = trim((string) ($request->input('original_name') ?: $request->input('name')));
         $existingGroup = Vehicle::whereRaw('LOWER(TRIM(name)) = ?', [strtolower($originalName)])->get();
 
+        $disk       = config('filesystems.default', 'public');
         $imagePaths = $existingGroup->first()?->images ?? [];
         if ($request->hasFile('images')) {
             $uploaded = [];
             foreach ($request->file('images') as $file) {
-                $uploaded[] = $file->store('vehicles', 'public');
+                $path = $file->store('vehicles', $disk);
+                if ($path) {
+                    $uploaded[] = $path;
+                }
             }
             if (count($uploaded) > 0) {
                 $imagePaths = $uploaded;

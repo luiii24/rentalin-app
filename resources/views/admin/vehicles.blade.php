@@ -154,8 +154,9 @@
     ]">
         @foreach($groupedVehiclesList as $group)
             @php
+                $storageDisk = config('filesystems.default', 'public');
                 $thumb = count($group['images']) > 0
-                    ? (str_starts_with($group['images'][0], 'http') ? $group['images'][0] : asset('storage/' . $group['images'][0]))
+                    ? (str_starts_with($group['images'][0], 'http') ? $group['images'][0] : \Illuminate\Support\Facades\Storage::disk($storageDisk)->url(ltrim($group['images'][0], '/')))
                     : 'https://placehold.co/120x90/f3f4f6/9ca3af?text=Unit';
                 $totalUnits  = count($group['units']);
                 $availUnits  = collect($group['units'])->where('status', 'tersedia')->count();
@@ -418,7 +419,7 @@
     </div>
 
     <script>
-        const STORAGE_BASE_URL = "{{ asset('storage') }}";
+        const STORAGE_BASE_URL = "{{ preg_replace('#/__probe__$#', '', \Illuminate\Support\Facades\Storage::disk(config('filesystems.default', 'public'))->url('__probe__')) }}";
         const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || "{{ csrf_token() }}";
 
         function escapeHtmlText(str) {

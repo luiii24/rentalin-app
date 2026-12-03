@@ -17,6 +17,21 @@ use Illuminate\Support\Str;
 
 class AdminApiController extends Controller
 {
+    private function storageUrl(?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, 'data:')) {
+            return $path;
+        }
+
+        $disk = config('filesystems.default', 'public');
+
+        return Storage::disk($disk)->url(ltrim($path, '/'));
+    }
+
     public function dashboard()
     {
         $stats = [
@@ -50,14 +65,20 @@ class AdminApiController extends Controller
             'qris_image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
-        foreach (Storage::disk('public')->files('settings') as $file) {
-            if (str_starts_with(basename($file), 'store-qris.')) {
-                Storage::disk('public')->delete($file);
+        $disk = config('filesystems.default', 'public');
+
+        try {
+            foreach (Storage::disk($disk)->files('settings') as $file) {
+                if (str_starts_with(basename($file), 'store-qris.')) {
+                    Storage::disk($disk)->delete($file);
+                }
             }
+        } catch (\Throwable $e) {
+            // Abaikan jika folder settings belum ada di bucket
         }
 
         $ext = strtolower($request->file('qris_image')->getClientOriginalExtension() ?: 'png');
-        $request->file('qris_image')->storeAs('settings', 'store-qris.' . $ext, 'public');
+        $request->file('qris_image')->storeAs('settings', 'store-qris.' . $ext, $disk);
 
         return response()->json([
             'success'        => true,
@@ -68,10 +89,16 @@ class AdminApiController extends Controller
 
     public function resetQris()
     {
-        foreach (Storage::disk('public')->files('settings') as $file) {
-            if (str_starts_with(basename($file), 'store-qris.')) {
-                Storage::disk('public')->delete($file);
+        $disk = config('filesystems.default', 'public');
+
+        try {
+            foreach (Storage::disk($disk)->files('settings') as $file) {
+                if (str_starts_with(basename($file), 'store-qris.')) {
+                    Storage::disk($disk)->delete($file);
+                }
             }
+        } catch (\Throwable $e) {
+            //
         }
 
         return response()->json([
@@ -203,19 +230,24 @@ class AdminApiController extends Controller
         }
 
         $pickedUpNow = now();
+        $disk        = config('filesystems.default', 'public');
 
-        DB::transaction(function () use ($request, $validated, $rental, $pickedUpNow) {
-            foreach (Storage::disk('public')->files('collaterals') as $oldFile) {
-                if (str_starts_with(basename($oldFile), $rental->booking_code . '__')) {
-                    Storage::disk('public')->delete($oldFile);
+        DB::transaction(function () use ($request, $validated, $rental, $pickedUpNow, $disk) {
+            try {
+                foreach (Storage::disk($disk)->files('collaterals') as $oldFile) {
+                    if (str_starts_with(basename($oldFile), $rental->booking_code . '__')) {
+                        Storage::disk($disk)->delete($oldFile);
+                    }
                 }
+            } catch (\Throwable $e) {
+                //
             }
 
             $safeType = Str::slug($validated['collateral_type'], '_');
             $ext      = strtolower($request->file('collateral_file')->getClientOriginalExtension() ?: 'jpg');
             $filename = $rental->booking_code . '__' . $safeType . '.' . $ext;
 
-            $request->file('collateral_file')->storeAs('collaterals', $filename, 'public');
+            $request->file('collateral_file')->storeAs('collaterals', $filename, $disk);
 
             $updateData = [
                 'ktp_verified' => true,
@@ -322,19 +354,22 @@ class AdminApiController extends Controller
         if (empty($proofRaw) && str_contains($rawMethod, '|')) {
             $proofRaw = trim(explode('|', $rawMethod, 2)[1]) ?: null;
         }
-        $proofUrl = !empty($proofRaw)
-            ? ((str_starts_with($proofRaw, 'http') || str_starts_with($proofRaw, 'data:')) ? $proofRaw : asset('storage/' . $proofRaw))
-            : null;
+        $proofUrl = $this->storageUrl($proofRaw);
 
         $collateralType = $r->collateral_type ?? null;
         if (empty($collateralType) && $isPickedUp) {
-            foreach (Storage::disk('public')->files('collaterals') as $file) {
-                $base = pathinfo(basename($file), PATHINFO_FILENAME);
-                if (str_starts_with($base, $r->booking_code . '__')) {
-                    $slugPart       = substr($base, strlen($r->booking_code . '__'));
-                    $collateralType = ucwords(str_replace('_', ' ', $slugPart));
-                    break;
+            try {
+                $disk = config('filesystems.default', 'public');
+                foreach (Storage::disk($disk)->files('collaterals') as $file) {
+                    $base = pathinfo(basename($file), PATHINFO_FILENAME);
+                    if (str_starts_with($base, $r->booking_code . '__')) {
+                        $slugPart       = substr($base, strlen($r->booking_code . '__'));
+                        $collateralType = ucwords(str_replace('_', ' ', $slugPart));
+                        break;
+                    }
                 }
+            } catch (\Throwable $e) {
+                //
             }
         }
 
@@ -400,7 +435,7 @@ class AdminApiController extends Controller
                 return $rows->map(function ($row) use ($vehicles, $r) {
                     $v         = $vehicles->get($row->vehicle_id);
                     $qty       = max(1, (int) ($row->quantity ?? $row->qty ?? 1));
-                    $duration  = max(1, (int) ($row->duration_days ?? $r->duration_days ?? 1));
+                    $duration  = max(1, (int) ($row->duration_days ?? $rental->duration_days ?? 1));
                     $unitPrice = (int) ($row->price_per_day ?? $row->daily_price ?? $row->price ?? $v?->price_per_day ?? 0);
                     $subtotal  = (int) ($row->subtotal ?? $row->total_price ?? ($unitPrice * $duration * $qty));
 
@@ -441,10 +476,15 @@ class AdminApiController extends Controller
 
     private function getStoreQrisUrl(): ?string
     {
-        foreach (Storage::disk('public')->files('settings') as $file) {
-            if (str_starts_with(basename($file), 'store-qris.')) {
-                return asset('storage/' . $file) . '?v=' . Storage::disk('public')->lastModified($file);
+        $disk = config('filesystems.default', 'public');
+        try {
+            foreach (Storage::disk($disk)->files('settings') as $file) {
+                if (str_starts_with(basename($file), 'store-qris.')) {
+                    return $this->storageUrl($file) . '?v=' . time();
+                }
             }
+        } catch (\Throwable $e) {
+            return null;
         }
 
         return null;
