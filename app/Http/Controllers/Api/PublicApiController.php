@@ -10,9 +10,11 @@ use App\Models\Vehicle;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+
 
 class PublicApiController extends Controller
 {
@@ -321,6 +323,26 @@ class PublicApiController extends Controller
         ], 201);
     }
 
+    private function getCachedStoreQrisUrl(): ?string
+    {
+        $cached = Cache::remember('rentalin:store_qris_url', now()->addHours(6), function () {
+            $disk = config('filesystems.default', 'public');
+            try {
+                foreach (Storage::disk($disk)->files('settings') as $file) {
+                    if (str_starts_with(basename($file), 'store-qris.')) {
+                        return $this->storageUrl($file) . '?v=' . time();
+                    }
+                }
+            } catch (\Throwable $e) {
+                return '__NONE__';
+            }
+
+            return '__NONE__';
+        });
+
+        return $cached === '__NONE__' ? null : $cached;
+    }
+
     public function showBooking(string $query)
     {
         $clean  = trim($query);
@@ -337,18 +359,7 @@ class PublicApiController extends Controller
             ], 404);
         }
 
-        $disk         = config('filesystems.default', 'public');
-        $storeQrisUrl = null;
-        try {
-            foreach (Storage::disk($disk)->files('settings') as $file) {
-                if (str_starts_with(basename($file), 'store-qris.')) {
-                    $storeQrisUrl = $this->storageUrl($file) . '?v=' . time();
-                    break;
-                }
-            }
-        } catch (\Throwable $e) {
-            $storeQrisUrl = null;
-        }
+        $storeQrisUrl = $this->getCachedStoreQrisUrl();
 
         $rawMethod  = (string) ($rental->payment?->payment_method ?? 'QRIS');
         $isRejected = str_starts_with($rawMethod, 'QRIS_REJECTED')

@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +18,8 @@ use Illuminate\Support\Str;
 
 class AdminApiController extends Controller
 {
+    private const STORE_QRIS_CACHE_KEY = 'rentalin:store_qris_url';
+
     private function storageUrl(?string $path): ?string
     {
         if (!$path) {
@@ -43,11 +46,13 @@ class AdminApiController extends Controller
             'total_fleet' => (int) Vehicle::count(),
         ];
 
-        $recentRentals = Rental::with(['vehicle.category', 'payment'])
+        $rawRentals    = Rental::with(['vehicle.category', 'payment'])
             ->latest('id')
             ->take(5)
-            ->get()
-            ->map(fn ($r) => $this->formatRentalItem($r));
+            ->get();
+
+        $itemsMap      = $this->preloadRentalItemsMap($rawRentals);
+        $recentRentals = $rawRentals->map(fn ($r) => $this->formatRentalItem($r, $itemsMap));
 
         return response()->json([
             'success' => true,
@@ -77,13 +82,16 @@ class AdminApiController extends Controller
             // Abaikan jika folder settings belum ada di bucket
         }
 
-        $ext = strtolower($request->file('qris_image')->getClientOriginalExtension() ?: 'png');
-        $request->file('qris_image')->storeAs('settings', 'store-qris.' . $ext, $disk);
+        $ext        = strtolower($request->file('qris_image')->getClientOriginalExtension() ?: 'png');
+        $storedPath = $request->file('qris_image')->storeAs('settings', 'store-qris.' . $ext, $disk);
+        $freshUrl   = $this->storageUrl($storedPath) . '?v=' . time();
+
+        Cache::put(self::STORE_QRIS_CACHE_KEY, $freshUrl, now()->addHours(6));
 
         return response()->json([
             'success'        => true,
             'message'        => 'Foto QRIS pembayaran berhasil diperbarui dan otomatis tampil di semua Nota Digital.',
-            'store_qris_url' => $this->getStoreQrisUrl(),
+            'store_qris_url' => $freshUrl,
         ]);
     }
 
@@ -101,6 +109,8 @@ class AdminApiController extends Controller
             //
         }
 
+        Cache::put(self::STORE_QRIS_CACHE_KEY, '__NONE__', now()->addHours(6));
+
         return response()->json([
             'success'        => true,
             'message'        => 'Foto QRIS dikembalikan ke QRIS default.',
@@ -110,10 +120,12 @@ class AdminApiController extends Controller
 
     public function transactions()
     {
-        $rentals = Rental::with(['vehicle.category', 'payment'])
+        $rawRentals = Rental::with(['vehicle.category', 'payment'])
             ->latest('id')
-            ->get()
-            ->map(fn ($r) => $this->formatRentalItem($r));
+            ->get();
+
+        $itemsMap = $this->preloadRentalItemsMap($rawRentals);
+        $rentals  = $rawRentals->map(fn ($r) => $this->formatRentalItem($r, $itemsMap));
 
         return response()->json([
             'success' => true,
@@ -233,21 +245,14 @@ class AdminApiController extends Controller
         $disk        = config('filesystems.default', 'public');
 
         DB::transaction(function () use ($request, $validated, $rental, $pickedUpNow, $disk) {
-            try {
-                foreach (Storage::disk($disk)->files('collaterals') as $oldFile) {
-                    if (str_starts_with(basename($oldFile), $rental->booking_code . '__')) {
-                        Storage::disk($disk)->delete($oldFile);
-                    }
-                }
-            } catch (\Throwable $e) {
-                //
-            }
-
             $safeType = Str::slug($validated['collateral_type'], '_');
             $ext      = strtolower($request->file('collateral_file')->getClientOriginalExtension() ?: 'jpg');
             $filename = $rental->booking_code . '__' . $safeType . '.' . $ext;
 
             $request->file('collateral_file')->storeAs('collaterals', $filename, $disk);
+
+            // Simpan jenis jaminan di cache permanen agar daftar transaksi tidak perlu memindai S3
+            Cache::forever('rentalin:collateral:' . $rental->booking_code, $validated['collateral_type']);
 
             $updateData = [
                 'ktp_verified' => true,
@@ -258,6 +263,9 @@ class AdminApiController extends Controller
 
             if (Schema::hasColumn('rentals', 'picked_up_at')) {
                 $updateData['picked_up_at'] = $pickedUpNow;
+            }
+            if (Schema::hasColumn('rentals', 'collateral_type')) {
+                $updateData['collateral_type'] = $validated['collateral_type'];
             }
 
             $rental->update($updateData);
@@ -318,7 +326,7 @@ class AdminApiController extends Controller
     {
         $vehicleIds = collect();
 
-        if (Schema::hasTable('rental_items')) {
+        if ($this->hasRentalItemsTable()) {
             $vehicleIds = DB::table('rental_items')
                 ->where('rental_id', $rental->id)
                 ->pluck('vehicle_id');
@@ -336,7 +344,72 @@ class AdminApiController extends Controller
         return Vehicle::with('category')->whereIn('id', $uniqueIds)->get();
     }
 
-    private function formatRentalItem(Rental $r): array
+    private function hasRentalItemsTable(): bool
+    {
+        static $exists = null;
+        if ($exists === null) {
+            $exists = Schema::hasTable('rental_items');
+        }
+
+        return $exists;
+    }
+
+    /**
+     * Batch-load seluruh rental_items & vehicles sekali saja sebelum loop formatRentalItem()
+     * untuk menghindari N+1 SQL queries.
+     */
+    private function preloadRentalItemsMap(Collection $rentals): array
+    {
+        if ($rentals->isEmpty() || !$this->hasRentalItemsTable()) {
+            return [];
+        }
+
+        $rentalIds = $rentals->pluck('id')->all();
+        $rows      = DB::table('rental_items')
+            ->whereIn('rental_id', $rentalIds)
+            ->orderBy('id')
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $vehicles = Vehicle::with('category')
+            ->whereIn('id', $rows->pluck('vehicle_id')->unique()->all())
+            ->get()
+            ->keyBy('id');
+
+        $rentalsById = $rentals->keyBy('id');
+        $grouped     = [];
+
+        foreach ($rows->groupBy('rental_id') as $rentalId => $itemRows) {
+            $r = $rentalsById->get($rentalId);
+
+            $grouped[$rentalId] = $itemRows->map(function ($row) use ($vehicles, $r) {
+                $v         = $vehicles->get($row->vehicle_id);
+                $qty       = max(1, (int) ($row->quantity ?? $row->qty ?? 1));
+                $duration  = max(1, (int) ($row->duration_days ?? $r?->duration_days ?? 1));
+                $unitPrice = (int) ($row->price_per_day ?? $row->daily_price ?? $row->price ?? $v?->price_per_day ?? 0);
+                $subtotal  = (int) ($row->subtotal ?? $row->total_price ?? ($unitPrice * $duration * $qty));
+
+                return [
+                    'id'            => (int) $row->id,
+                    'vehicle_id'    => (int) $row->vehicle_id,
+                    'vehicle_name'  => $v?->name ?? 'Unit Armada',
+                    'license_plate' => $v?->license_plate ?? '',
+                    'category_name' => $v?->category?->name ?? 'Unit',
+                    'quantity'      => $qty,
+                    'price_per_day' => $unitPrice,
+                    'duration_days' => $duration,
+                    'subtotal'      => $subtotal,
+                ];
+            })->values()->all();
+        }
+
+        return $grouped;
+    }
+
+    private function formatRentalItem(Rental $r, array $preloadedItemsMap = []): array
     {
         $statusRaw   = strtolower($r->status ?? 'pending');
         $isCompleted = $statusRaw === 'completed';
@@ -356,24 +429,14 @@ class AdminApiController extends Controller
         }
         $proofUrl = $this->storageUrl($proofRaw);
 
+        // Tanpa S3 files() loop: ambil dari kolom DB, cache, atau fallback default
         $collateralType = $r->collateral_type ?? null;
         if (empty($collateralType) && $isPickedUp) {
-            try {
-                $disk = config('filesystems.default', 'public');
-                foreach (Storage::disk($disk)->files('collaterals') as $file) {
-                    $base = pathinfo(basename($file), PATHINFO_FILENAME);
-                    if (str_starts_with($base, $r->booking_code . '__')) {
-                        $slugPart       = substr($base, strlen($r->booking_code . '__'));
-                        $collateralType = ucwords(str_replace('_', ' ', $slugPart));
-                        break;
-                    }
-                }
-            } catch (\Throwable $e) {
-                //
-            }
+            $collateralType = Cache::get('rentalin:collateral:' . $r->booking_code)
+                ?? 'Dokumen Jaminan Terverifikasi';
         }
 
-        $items     = $this->buildItemsList($r);
+        $items     = $preloadedItemsMap[$r->id] ?? $this->buildFallbackItemList($r);
         $unitCount = max(1, (int) collect($items)->sum('quantity'));
 
         $primaryName  = $items[0]['vehicle_name'] ?? ($r->vehicle?->name ?? 'Unit Armada');
@@ -418,42 +481,8 @@ class AdminApiController extends Controller
         ];
     }
 
-    private function buildItemsList(Rental $r): array
+    private function buildFallbackItemList(Rental $r): array
     {
-        if (Schema::hasTable('rental_items')) {
-            $rows = DB::table('rental_items')
-                ->where('rental_id', $r->id)
-                ->orderBy('id')
-                ->get();
-
-            if ($rows->isNotEmpty()) {
-                $vehicles = Vehicle::with('category')
-                    ->whereIn('id', $rows->pluck('vehicle_id')->unique()->all())
-                    ->get()
-                    ->keyBy('id');
-
-                return $rows->map(function ($row) use ($vehicles, $r) {
-                    $v         = $vehicles->get($row->vehicle_id);
-                    $qty       = max(1, (int) ($row->quantity ?? $row->qty ?? 1));
-                    $duration  = max(1, (int) ($row->duration_days ?? $rental->duration_days ?? 1));
-                    $unitPrice = (int) ($row->price_per_day ?? $row->daily_price ?? $row->price ?? $v?->price_per_day ?? 0);
-                    $subtotal  = (int) ($row->subtotal ?? $row->total_price ?? ($unitPrice * $duration * $qty));
-
-                    return [
-                        'id'            => (int) $row->id,
-                        'vehicle_id'    => (int) $row->vehicle_id,
-                        'vehicle_name'  => $v?->name ?? 'Unit Armada',
-                        'license_plate' => $v?->license_plate ?? '',
-                        'category_name' => $v?->category?->name ?? 'Unit',
-                        'quantity'      => $qty,
-                        'price_per_day' => $unitPrice,
-                        'duration_days' => $duration,
-                        'subtotal'      => $subtotal,
-                    ];
-                })->values()->all();
-            }
-        }
-
         if (!$r->vehicle) {
             return [];
         }
@@ -476,17 +505,21 @@ class AdminApiController extends Controller
 
     private function getStoreQrisUrl(): ?string
     {
-        $disk = config('filesystems.default', 'public');
-        try {
-            foreach (Storage::disk($disk)->files('settings') as $file) {
-                if (str_starts_with(basename($file), 'store-qris.')) {
-                    return $this->storageUrl($file) . '?v=' . time();
+        $cached = Cache::remember(self::STORE_QRIS_CACHE_KEY, now()->addHours(6), function () {
+            $disk = config('filesystems.default', 'public');
+            try {
+                foreach (Storage::disk($disk)->files('settings') as $file) {
+                    if (str_starts_with(basename($file), 'store-qris.')) {
+                        return $this->storageUrl($file) . '?v=' . time();
+                    }
                 }
+            } catch (\Throwable $e) {
+                return '__NONE__';
             }
-        } catch (\Throwable $e) {
-            return null;
-        }
 
-        return null;
+            return '__NONE__';
+        });
+
+        return $cached === '__NONE__' ? null : $cached;
     }
 }
